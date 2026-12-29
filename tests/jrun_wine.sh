@@ -8,10 +8,13 @@ T=/tmp/jt; ALL=0
 [ -f /tmp/media/wrongtag.mp3 ] || python3 tests/make_media.py
 # a test may carry options: j3.py+keep (keep the settings of the run before), j3.py+keep+p2 (phase 2 of j3.py)
 for SPEC in "$@"; do
-  TEST=${SPEC%%+*}; export J3_PHASE=1 J6_PHASE=1 J7_PHASE=1 J8_PHASE=1 J9_PHASE=1; JOPTS=""
-  case "$SPEC" in *+p2*) export J3_PHASE=2 J6_PHASE=2 J7_PHASE=2 J8_PHASE=2 J9_PHASE=2;; esac
+  TEST=${SPEC%%+*}; PH=1; JOPTS=""
+  case "$SPEC" in *+p0*) PH=0;; *+p2*) PH=2;; *+p3*) PH=3;; *+p4*) PH=4;; esac        # 15.3: j10.py has four phases, j11.py starts at 0
+  export J3_PHASE=$PH J6_PHASE=$PH J7_PHASE=$PH J8_PHASE=$PH J9_PHASE=$PH J10_PHASE=$PH J11_PHASE=$PH
   case "$SPEC" in *+keep*) ;; *) rm -rf $T/rec $T/cfg;; esac
   case "$SPEC" in *+j8old*) python3 -c "import json; json.dump(json.load(open('/tmp/jt/j8-old.json'))['S'], open('/tmp/jt/cfg/library.json','w'))"; rm -f /tmp/jt/cfg/collection.json /tmp/jt/cfg/collection.json.bak /tmp/jt/cfg/collection.wave;; esac   # 12.5: a library as 12.4 saved it
+  case "$SPEC" in *+cut*) python3 -c "p='/tmp/jt/cfg/collection.json'; d=open(p,'rb').read(); open(p,'wb').write(d[:len(d)*2//3])";; esac    # 15.3: the collection file is cut in the middle
+  case "$SPEC" in *+junk*) for f in collection.json collection.json.bak; do echo 'not a library' > $T/cfg/$f; done;; esac                    # ... or not usable at all
   [ "$TEST" = j9.py ] && { [ $J9_PHASE = 1 ] && JOPTS="--splash 40" || JOPTS="--splash 2"; }      # 12.5.1: the start animation (tests run without it otherwise)
   mkdir -p $T/rec $T/cfg; rm -f $T/out.wav
   rm -rf $T/fb; mkdir -p $T/fb

@@ -11,6 +11,10 @@ cd "$(dirname "$0")/.."; ROOT=$PWD
 . tools/env.sh
 OUT=${OUT:-/tmp/dist12}; JV=$HOME/.cache/jv; PA_DLL=${PA_DLL:-$ROOT/third_party/libportaudio64bit-asio.dll}
 VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+# four numbers for the version resource: 15.3.0-browser-alpha.2 -> 15.3.0.2, beta.N -> 100+N, rc.N -> 200+N, release -> 1000
+VERNUM=$(python3 -c "
+import re,sys; v=sys.argv[1]; b=v.split('-')[0]; m=re.search(r'(alpha|beta|rc)\.(\d+)$', v)
+print(b+'.'+str({'alpha':0,'beta':100,'rc':200}[m.group(1)]+int(m.group(2)) if m else 1000 if '-' not in v else 0))" "$VERSION")
 [ -f "$PA_DLL" ] || { echo "no PortAudio DLL: $PA_DLL"; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT/pkg/app"; PKG=$OUT/pkg
 
@@ -24,8 +28,10 @@ bash tools/build_java.sh | tail -1
 cp java/out/djm800.jar "$PKG/app/"
 
 echo "== Java runtime for Windows (jlink)"
+# 15.3 (audit W-2): not --strip-debug. On a Linux host it also runs objcopy over the Windows launchers; java.exe and
+# javaw.exe then lose a part of the file (their signature) and Windows may refuse them. Only the Java classes are stripped.
 "$JV/jdk-linux/bin/jlink" --module-path "$JV/jdk-win/jmods" --add-modules java.base,java.desktop \
-  --strip-debug --no-header-files --no-man-pages --compress zip-9 --output "$PKG/runtime"
+  --strip-java-debug-attributes --no-header-files --no-man-pages --compress zip-9 --output "$PKG/runtime"
 rm -f "$PKG/runtime/bin/keytool.exe"
 
 echo "== texts"
@@ -38,7 +44,7 @@ PY
 
 echo "== installer (NSIS under Wine)"
 W() { echo "Z:$(echo "$1" | sed 's|/|\\|g')"; }
-(cd installer && wine "$JV/nsis/makensis.exe" /V2 /INPUTCHARSET UTF8 "/DSRC=$(W "$PKG")" "/DOUT=$(W "$OUT/DJM800-Setup-x64.exe")" "/DVERSION=$VERSION" djm800.nsi 2>&1 | grep -v "^ALSA" | tail -15)
+(cd installer && wine "$JV/nsis/makensis.exe" /V2 /INPUTCHARSET UTF8 "/DSRC=$(W "$PKG")" "/DOUT=$(W "$OUT/DJM800-Setup-x64.exe")" "/DVERSION=$VERSION" "/DVERNUM=$VERNUM" djm800.nsi 2>&1 | grep -v "^ALSA" | tail -15)
 wineserver -k 2>/dev/null || true
 [ -f "$OUT/DJM800-Setup-x64.exe" ] || { echo "the installer was not built"; exit 1; }
 

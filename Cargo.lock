@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "djm800"
-version = "12.5.1"
+version = "15.3.0-browser-alpha.1"
 dependencies = [
  "libloading",
  "serde_json",

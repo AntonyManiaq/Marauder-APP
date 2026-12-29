@@ -22,6 +22,27 @@ def rss():                               # memory of the Java process, MB (Linux
     except Exception: return -1
 K = int(os.environ.get("J11_SCALE", "1"))            # Wine: the same checks with longer limits
 
+if PHASE == 0:              # only library.json of 12.5 is there (made with --old): it is taken over at this start
+    import hashlib
+    L = j("lib", brief=True); lg = "\n".join(j.st(log=40)["log"]); OLD = CFG + "library.json"
+    check("old library: all %d tracks and 20 playlists are taken over at the first start" % N, L["n"] == N and L["playlists"] == 20 and "перенесена в новый формат" in lg, "%s" % L)
+    check("old library: the start with the take-over stays below 60 s", start < 60 * K, "%.1f s" % start)
+    f = j("flush"); S = json.load(open(CFG + "collection.json", encoding="utf-8"))
+    check("old library: collection.json has every track and every playlist of 200 tracks", f["ok"] and len(S["tracks"]) == N and [len(p["tracks"]) for p in S["playlists"]] == [min(200, N)] * 20, str(len(S["tracks"])))
+    # the waveforms, value for value: track k of library.json against the record in collection.wave
+    import re
+    raw = open(OLD, "rb").read(); h0 = hashlib.sha256(raw).hexdigest(); ok = True; W = open(CFG + "collection.wave", "rb")
+    for k in (0, 1, N // 3, N - 1):
+        t = S["tracks"][k]; m = re.search(rb'"path":"' + re.escape(t["path"].encode()) + rb'".*?"peaks":\[([0-9,]*)\]', raw)
+        W.seek(16 + t["wave"] * 1128); rec = struct.unpack(">q560H", W.read(1128))
+        ok = ok and rec[0] == t["id"] and list(rec[1:]) == [int(x) for x in m.group(1).split(b",")] and j("wave", i=k)["peaks"] == list(rec[1:])
+    check("old library: the waveforms are the same numbers as in library.json", ok, "")
+    b = j("browse", status="нужен анализ"); check("old library: tracks that 12.4 left without key and loudness are marked «нужен анализ»", b["n"] == len([i for i in range(N) if i % 97 == 0]), str(b["n"]))
+    j("pl", do="create", name="После переноса"); j("flush")
+    check("old library: library.json is not changed by the take-over or by later saves", hashlib.sha256(open(OLD, "rb").read()).hexdigest() == h0, "")
+    print("   start with take-over %.1f s, library.json %.0f MB -> collection.json %.1f MB + collection.wave %.0f MB, heap %d MB, process %d MB" % (start, len(raw) / 1048576, os.path.getsize(CFG + "collection.json") / 1048576, os.path.getsize(CFG + "collection.wave") / 1048576, j("browse")["heapMb"], rss()))
+    sys.exit(0 if j.done() else 1)
+
 if PHASE == 1:
     L = j("lib", brief=True); R["start_s"] = round(start, 1)
     check("start: all %d tracks and the 20 playlists are there" % N, L["n"] == N and L["playlists"] == 20, str(L))

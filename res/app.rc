@@ -2,8 +2,8 @@
 1 ICON "djm800.ico"
 1 24 "app.manifest"
 1 VERSIONINFO
-FILEVERSION 12,5,1,0
-PRODUCTVERSION 12,5,1,0
+FILEVERSION 15,3,0,1
+PRODUCTVERSION 15,3,0,1
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -16,11 +16,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "DJM-800 DJ App"
             VALUE "FileDescription", "DJM-800 DJ App"
-            VALUE "FileVersion", "12.5.1"
+            VALUE "FileVersion", "15.3.0-browser-alpha.1"
             VALUE "InternalName", "DJM800"
             VALUE "OriginalFilename", "DJM800.exe"
             VALUE "ProductName", "DJM-800 DJ App"
-            VALUE "ProductVersion", "12.5.1"
+            VALUE "ProductVersion", "15.3.0-browser-alpha.1"
             VALUE "LegalCopyright", "Free software. Not affiliated with Pioneer DJ / AlphaTheta."
         END
     END

@@ -25,7 +25,7 @@ hello = None
 for _ in range(50):
     m = json.loads(ws.recv())
     if isinstance(m, dict) and m.get("t") == "hello": hello = m; break
-check("the engine greets its control surface", hello is not None and hello.get("version", "").startswith("12."), hello and hello.get("version"))
+check("the engine greets its control surface", hello is not None and hello.get("version", "").startswith(("12.", "15.")), hello and hello.get("version"))
 d = ask({"t": "devs"}, "devs"); devs = d["devs"]
 names = [(x["name"], x["outs"], x["ins"]) for x in devs]
 check("device text crossed the JNI border intact (Cyrillic and an emoji in the name, 6 channels)", ("USB Звук 🎧 Pro", 6, 0) in names and ("USB Звук 🎧 Pro", 0, 2) in names, names)

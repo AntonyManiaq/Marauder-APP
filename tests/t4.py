@@ -13,7 +13,7 @@ def wait_port(up=True):
 e = engine(); assert wait_port()
 import lib; lib.URL = URLX
 t = T(); ev = t.ev; w = t.w; pg = t.pg; check = t.check
-check("the panel is served from inside the program", "v11" in pg.title() and __import__("re").fullmatch(r"\d+\.\d+\.\d+", ev("EN.hello.version")) is not None, pg.title()[:60])
+check("the panel is served from inside the program", "v11" in pg.title() and __import__("re").fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?", ev("EN.hello.version")) is not None, pg.title()[:60])
 pg.click("#demoTop"); pg.wait_for_function("A.buffer&&B.buffer", timeout=20000)
 if not ev("asio.state.running"): t.start()
 ev("play(A)"); w(800)

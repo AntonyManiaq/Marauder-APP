@@ -13,7 +13,11 @@ ManifestDPIAware true
   !define OUT "DJM800-Setup-x64.exe"
 !endif
 !ifndef VERSION
-  !define VERSION "12.5.1"
+  !define VERSION "15.3.0-browser-alpha.1"
+!endif
+; 15.3: the version resource of Windows wants four numbers; test builds carry a label (15.3.0-browser-alpha.1)
+!ifndef VERNUM
+  !define VERNUM "15.3.0.1"
 !endif
 !define APP      "DJM-800 DJ App"
 !define APPDIR   "DJM800 DJ App"
@@ -29,7 +33,7 @@ BrandingText "${APP} ${VERSION}"
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${VERNUM}"
 VIAddVersionKey /LANG=1049 "ProductName" "${APP}"
 VIAddVersionKey /LANG=1049 "FileDescription" "Установка ${APP}"
 VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}"

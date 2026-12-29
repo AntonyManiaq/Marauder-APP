@@ -1,6 +1,6 @@
 [package]
 name = "djm800"
-version = "12.5.1"
+version = "15.3.0-browser-alpha.1"
 edition = "2021"
 description = "DJM-800 + 2x CDJ-1000MK3 - native audio engine (Rust); starts the Java control surface"
 license = "MIT"

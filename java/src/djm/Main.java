@@ -416,8 +416,11 @@ public final class Main {
         JButton colsBtn = lb("cols", "Колонки…", "");
         colsBtn.setToolTipText("Какие колонки показывать. То же — правой кнопкой мыши по заголовку таблицы. Щелчок по заголовку — сортировка.");
         /* 15.3: filters. They narrow the list together with the search. */
-        fGenre = UI.combo(160); fKey = UI.combo(92); fStatus = UI.combo(132);
+        fGenre = UI.combo(150); fKey = UI.combo(90); fStatus = UI.combo(124);
         fBpmLo = new JTextField(4); fBpmHi = new JTextField(4);
+        JButton verify = lb("verify", "Проверить файлы", "");
+        verify.setToolTipText("Посмотреть для всех треков, на месте ли файл и тот ли он, что был проанализирован. Результат — в колонке «Анализ».");
+        verify.addActionListener(e -> { if (ready) Lib.verify(); });
         JButton fReset = lb("fReset", "Сброс", "");
         fReset.setToolTipText("Убрать поиск и все фильтры");
         libCount = UI.note("");
@@ -425,7 +428,7 @@ public final class Main {
         north.setOpaque(false);
         north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
         north.add(UI.row(UI.note("Поиск"), q, add, demo, toA, toB, toPl, up, down, del, an, colsBtn));
-        north.add(UI.row(UI.note("Жанр"), fGenre, UI.note("Тональность"), fKey, UI.note("BPM от"), fBpmLo, UI.note("до"), fBpmHi, UI.note("Анализ"), fStatus, fReset, libCount, libInfo));
+        north.add(UI.row(UI.note("Жанр"), fGenre, UI.note("Тональность"), fKey, UI.note("BPM от"), fBpmLo, UI.note("до"), fBpmHi, UI.note("Анализ"), fStatus, fReset, verify, libCount, libInfo));
         p.add(north, BorderLayout.NORTH);
 
         /* ---- the lists ---- */
@@ -870,6 +873,7 @@ public final class Main {
             if (libInfo != null) {
                 JButton d = libBtn.get("del"), u = libBtn.get("up"), dn = libBtn.get("down");
                 d.setText(Lib.view == null ? "× Убрать" : "× Из плейлиста");
+                libBtn.get("verify").setEnabled(!Lib.verifying);
                 boolean mv = Lib.view != null && !App.libNarrowed() && !App.libOrdered();
                 u.setEnabled(mv); dn.setEnabled(mv);
                 String why = Lib.view == null ? "Порядок меняется внутри плейлиста" : mv ? "Передвинуть трек в плейлисте" : "Чтобы менять порядок плейлиста, уберите поиск, фильтры и сортировку (щелчок по «#»)";
@@ -877,7 +881,7 @@ public final class Main {
                 int lack = Lib.lacking().size(); JButton an = libBtn.get("an");
                 an.setVisible(lack > 0 || Lib.filling);
                 an.setText(Lib.filling ? "Стоп (" + Lib.fillDone + " / " + Lib.fillTotal + ")" : "Анализ: " + lack);
-                libInfo.setText("•  в памяти " + (Lib.liveBytes() >> 20) + " из " + (Lib.budget >> 20) + " МБ");
+                libInfo.setText("•  звук: " + (Lib.liveBytes() >> 20) + " / " + (Lib.budget >> 20) + " МБ");
                 libInfo.setToolTipText("Декодированный звук треков, который держит движок. Двойной щелчок по треку — в свободную деку. Файлы и папки можно перетащить в окно.");
                 int total = Lib.base().size();
                 String err = Lib.saveError();

@@ -151,6 +151,48 @@ final class Lib {
         }, err -> { App.log("Анализ не удался «" + t.name + "»: " + err); fillNext(l, i + 1); });
     }
 
+    /* ---------------------------------------------------------------- 15.3: are the files still there
+       At a start every track is asked once. During a session the program learns that a file is gone only when it
+       needs it; this asks again for all tracks, on a thread of its own (50 000 files, perhaps on a slow disk). */
+    static boolean verifying;
+    static void verify() {
+        if (verifying) return;
+        List<Track> ts = new ArrayList<>();
+        for (Track t : App.library) if (t.file != null) ts.add(t);
+        if (ts.isEmpty()) return;
+        int n = ts.size();
+        File[] f = new File[n]; long[] size = new long[n], mtime = new long[n];
+        for (int i = 0; i < n; i++) { Track t = ts.get(i); f[i] = t.file; size[i] = t.size; mtime[i] = t.mtime; }
+        verifying = true;
+        App.log("Проверка файлов: " + n + " …");
+        App.libChanged.run();
+        Thread th = new Thread(() -> {
+            boolean[] gone = new boolean[n], other = new boolean[n];
+            for (int i = 0; i < n; i++) {
+                try {
+                    java.nio.file.attribute.BasicFileAttributes at = Files.readAttributes(f[i].toPath(), java.nio.file.attribute.BasicFileAttributes.class);
+                    gone[i] = !at.isRegularFile();
+                    other[i] = !gone[i] && (at.size() != size[i] || at.lastModifiedTime().toMillis() != mtime[i]) && (f[i].length() != size[i] || f[i].lastModified() != mtime[i]);
+                } catch (IOException | RuntimeException e) { gone[i] = !f[i].isFile(); }
+            }
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                int g = 0, o = 0;
+                for (int i = 0; i < n; i++) {
+                    Track t = ts.get(i);
+                    if (t.file != f[i] || t.size != size[i] || t.mtime != mtime[i]) continue;      // the track was analysed again in the meantime
+                    t.missing = gone[i];
+                    if (other[i]) t.stale = true;
+                    if (t.missing) g++; else if (t.stale) o++;
+                }
+                verifying = false;
+                App.log("Проверка файлов завершена: не найдено " + g + ", изменено " + o + ", всего " + n);
+                App.libChanged.run();
+            });
+        }, "library-verify");
+        th.setDaemon(true);
+        th.start();
+    }
+
     /* ---------------------------------------------------------------- collection */
     static String key(File f) { try { return f.getCanonicalPath(); } catch (IOException e) { return f.getAbsolutePath(); } }
     private static final Map<String, Track> byPath = new HashMap<>();      // 15.3: path -> track, so that a known file is found without a walk through the collection
@@ -397,7 +439,9 @@ final class Lib {
             try { write(s); }
             catch (Throwable e) { err = e.getMessage() == null ? e.toString() : e.getMessage(); }
             s = null;
-            synchronized (io) { writing = false; writeErr = err; writes++; io.notifyAll(); }
+            boolean healed;
+            synchronized (io) { writing = false; healed = writeErr != null && err == null; writeErr = err; writes++; io.notifyAll(); }
+            if (healed) javax.swing.SwingUtilities.invokeLater(() -> { App.log("Библиотека снова сохраняется"); App.libView.run(); });
             if (err != null) { String m = err; javax.swing.SwingUtilities.invokeLater(() -> { dirty = true; App.log("(!) Библиотека не сохранена: " + m); App.libChanged.run(); }); }
         }
     }
@@ -499,9 +543,12 @@ final class Lib {
     /** one track out of its JSON object; null = not usable (no path, or the path is there already) */
     private static Track track(Map<String, Object> x) {
         String path = x == null ? "" : Json.str(x.get("path"), "");
-        if (path.isEmpty() || byPath.containsKey(path)) return null;
+        if (path.isEmpty()) return null;
+        File pf = new File(path);
+        path = pf.getPath();                                 // as this system writes it (a file made by hand may have other slashes)
+        if (byPath.containsKey(path)) return null;
         Track t = new Track();
-        t.file = new File(path);
+        t.file = pf;
         t.name = Json.str(x.get("name"), t.file.getName());
         t.size = (long) Json.num(x.get("size"), -1); t.mtime = (long) Json.num(x.get("mtime"), -1);
         t.bpm = Json.num(x.get("bpm"), 0);
@@ -649,7 +696,7 @@ final class Lib {
                 if (x == null) continue;
                 Playlist pl = new Playlist(free(Json.str(x.get("name"), ""), null));
                 Set<Track> in = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-                for (Object q : Json.arr(x.get("tracks"))) { Track t = byPath.get(String.valueOf(q)); if (t != null && in.add(t)) pl.tracks.add(t); }
+                for (Object q : Json.arr(x.get("tracks"))) { Track t = byPath.get(new File(String.valueOf(q)).getPath()); if (t != null && in.add(t)) pl.tracks.add(t); }
                 playlists.add(pl);
             }
             view = byName(Json.str(rest.get("view"), ""));

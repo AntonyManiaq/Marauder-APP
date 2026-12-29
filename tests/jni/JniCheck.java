@@ -15,7 +15,7 @@ public class JniCheck {
         String dir = a[0];
         check("library loads", Engine.load(), Engine.loadError());
         String before = Engine.infoText();
-        check("info before the start: version, no port", before.contains("\"version\":\"12.") && !before.contains("\"port\""), before);
+        check("info before the start: version, no port", (before.contains("\"version\":\"12.") || before.contains("\"version\":\"15.")) && !before.contains("\"port\""), before);
         // names with Cyrillic and with a character outside the basic plane (Java's own string encoding would break it)
         Engine.devices("N|44100|128\nD|21|o|6|USB Звук 🎧 Pro\nD|22|i|2|USB Звук 🎧 Pro\n");
         int port = Engine.start("--port", "8880", "--data-dir", dir + "/данные", "--rec-dir", dir + "/rec");

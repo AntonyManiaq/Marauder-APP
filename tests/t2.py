@@ -118,5 +118,5 @@ check("a second window takes the engine over, the first one says so and does not
 t.pg = pg = t.page(); pg.click("#asioReset"); w(300); got = ev("[$('asioMode').value,$('asioCh1').value,$('asioCh2').value,$('asioRate').value,$('asioDlyN2').value,$('asioIn3').value].join('|')")
 check("reset to defaults", got == "mix|0,1|2,3|0|0|", got)
 if ev("asio.state.running"): t.stop()
-pg.click("#asioDiagBtn"); w(400); dg = ev("$('asioDiag').value"); check("diagnostics report", len(dg) > 300 and __import__("re").search(r'"version": "\d+\.\d+\.\d+"', dg) is not None, "%d chars: %s" % (len(dg), dg[:140].replace("\n", " ")))
+pg.click("#asioDiagBtn"); w(400); dg = ev("$('asioDiag').value"); check("diagnostics report", len(dg) > 300 and __import__("re").search(r'"version": "\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?"', dg) is not None, "%d chars: %s" % (len(dg), dg[:140].replace("\n", " ")))
 t.done("PART 2")

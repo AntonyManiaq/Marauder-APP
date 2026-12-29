@@ -12,5 +12,6 @@ run android-audio    bash tests/arun.sh
 run android-jni      bash tests/jni1.sh
 run java-window      bash tests/jrun_all.sh
 run java-window-mac  bash tests/jrun_mac.sh
+run large-library    bash tests/jbig.sh 20000        # 15.3: browser with 20 000 tracks (50 000: bash tests/jbig.sh 50000)
 [ $RC = 0 ] && echo "EVERYTHING PASSES" || echo "THERE ARE FAILURES"
 exit $RC

@@ -7,6 +7,7 @@
   --files D SRC  every track gets a file of its own: a hard link to SRC inside D (no extra disk space).
                  Without it the paths do not exist and every track shows as "file not found".
   --lists K      K playlists of 200 tracks each (default 20)
+  --seen PREFIX  the folder D as the tested program names it (Wine: Z:/tmp/jt/big)
 The values are made from a fixed seed, so two runs give the same library.
 """
 import json, os, sys, random
@@ -26,6 +27,7 @@ if FILES:
 else:
     size, mtime = 7340032, 1700000000000
 root = FILES[0] if FILES else "/no/such/music"
+SEEN = a[a.index("--seen") + 1] if "--seen" in a else root
 
 def track(i):
     ext = "wav" if FILES else EXT[i % len(EXT)]
@@ -33,6 +35,8 @@ def track(i):
     if FILES:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         if not os.path.exists(p): os.link(FILES[1], p)
+        p = SEEN + p[len(root):]
+        if "\\" in SEEN or SEEN[1:2] == ":": p = p.replace("/", "\\")
     n = random.randrange(1, 13); m = random.choice("AB"); artist = ("Артист %d" if i % 5 == 0 else "Artist %d") % (i % 997)
     tags = {"title": "Title %d" % i, "artist": artist, "album": "Album %d" % (i % 2000), "genre": GEN[random.randrange(len(GEN))], "year": str(1990 + i % 35)}
     if i % 11 == 0: tags = {}                                   # some files have no tags at all
