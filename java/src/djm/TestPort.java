@@ -127,12 +127,56 @@ final class TestPort {
             case "demo" -> { App.loadDemos(); return Json.o("ok", true); }
             case "add" -> { List<File> f = new ArrayList<>(); for (Object o : Json.arr(m.get("files"))) f.add(new File(String.valueOf(o))); App.addFiles(f, "A".equals(m.get("deck")) ? App.A : "B".equals(m.get("deck")) ? App.B : null); return Json.o("ok", true); }
             case "load" -> { App.loadTrack("B".equals(m.get("deck")) ? App.B : App.A, App.library.get(Json.integer(m.get("i"), 0))); return Json.o("ok", true); }
+            /* 15.3: the browser. Sets (all optional): "click" = a click on the head of that column; "sort" + "desc";
+               "q", "genre", "key", "status", "bpmLo", "bpmHi" = search and filters; "show" / "hide" = one column;
+               "cols" = the shown columns in order. Answers what the table shows: the columns, the first "rows" rows
+               (default 50), the numbers of tracks, and how long one new pass through the collection takes. */
+            case "browse" -> {
+                if (m.containsKey("click")) Main.libSortBy(Json.str(m.get("click"), ""));
+                if (m.containsKey("sort")) Main.libSortSet(Json.str(m.get("sort"), ""), Json.bool(m.get("desc")));
+                if (m.containsKey("q") || m.containsKey("genre") || m.containsKey("key") || m.containsKey("status") || m.containsKey("bpmLo") || m.containsKey("bpmHi"))
+                    Main.libFilter(m.containsKey("q") ? Json.str(m.get("q"), "") : null, m.containsKey("genre") ? Json.str(m.get("genre"), "") : null, m.containsKey("key") ? Json.str(m.get("key"), "") : null,
+                        m.containsKey("status") ? Json.str(m.get("status"), "") : null, m.containsKey("bpmLo") ? Json.num(m.get("bpmLo"), 0) : -1, m.containsKey("bpmHi") ? Json.num(m.get("bpmHi"), 0) : -1);
+                if (m.containsKey("show")) Main.colShow(Json.str(m.get("show"), ""), true);
+                if (m.containsKey("hide")) Main.colShow(Json.str(m.get("hide"), ""), false);
+                if (m.containsKey("cols")) { List<String> ids = new ArrayList<>(); for (Object o : Json.arr(m.get("cols"))) ids.add(String.valueOf(o)); Main.colsSet(ids, null); Main.colsSave(); Main.libTable.getTableHeader().repaint(); }
+                javax.swing.JTable tb = Main.libTable;
+                List<Object> cols = new ArrayList<>(), heads = new ArrayList<>(), widths = new ArrayList<>(), rows = new ArrayList<>(), names = new ArrayList<>(), sel = new ArrayList<>();
+                for (int ci = 0; ci < tb.getColumnCount(); ci++) {
+                    cols.add(String.valueOf(tb.getColumnModel().getColumn(ci).getIdentifier())); widths.add(tb.getColumnModel().getColumn(ci).getWidth());
+                    java.awt.Component hc = tb.getTableHeader().getDefaultRenderer().getTableCellRendererComponent(tb, tb.getColumnModel().getColumn(ci).getHeaderValue(), false, false, -1, ci);
+                    heads.add(hc instanceof javax.swing.JLabel jl ? jl.getText() : "");
+                }
+                long t0 = System.nanoTime();
+                Lib.rev++;
+                List<App.Track> list = App.libList();
+                double ms = (System.nanoTime() - t0) / 1e6;
+                int lim = Math.min(list.size(), Json.integer(m.get("rows"), 50));
+                for (int r = 0; r < lim; r++) { List<Object> row = new ArrayList<>(); for (int ci = 0; ci < tb.getColumnCount(); ci++) row.add(String.valueOf(tb.getValueAt(r, ci))); rows.add(row); names.add(list.get(r).name); }
+                for (int r : tb.getSelectedRows()) if (sel.size() < 200) sel.add(r);
+                List<Object> genres = new ArrayList<>();
+                javax.swing.JComboBox<?> gc = Main.filterBox("genre");
+                for (int i = 0; gc != null && i < gc.getItemCount(); i++) genres.add(String.valueOf(gc.getItemAt(i) instanceof UI.Opt o ? o.t() : gc.getItemAt(i)));
+                return Json.o("cols", cols, "heads", heads, "widths", widths, "sort", App.libSort, "desc", App.libDesc, "n", list.size(), "total", Lib.base().size(), "library", App.library.size(),
+                    "rows", rows, "names", names, "sel", sel, "cursor", App.libSel, "q", App.libQuery, "genre", App.fGenre, "key", App.fKey, "status", App.fStatus, "bpmLo", App.fBpmLo, "bpmHi", App.fBpmHi,
+                    "genres", genres, "count", Main.libCountText(), "upEnabled", Main.libBtn.get("up").isEnabled(), "ms", ms, "saving", Lib.saving(), "writes", Lib.writes, "saveErr", String.valueOf(Lib.saveError()),
+                    "heapMb", (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576.0);
+            }
+            /* 15.3: the waveform of track i as the library gives it to a deck (thousandths) */
+            case "wave" -> {
+                int i = Json.integer(m.get("i"), 0);
+                if (i < 0 || i >= App.library.size()) return Json.o("err", "no track " + i);
+                List<Object> v = new ArrayList<>();
+                for (float x : Lib.peaks(App.library.get(i))) v.add((double) Math.round(x * 1000));
+                return Json.o("peaks", v, "slot", App.library.get(i).wave);
+            }
             case "lib" -> {
+                if (Json.bool(m.get("brief"))) return Json.o("n", App.library.size(), "playlists", Lib.playlists.size(), "sel", App.libSel, "file", String.valueOf(Lib.file), "lacking", Lib.lacking().size());
                 List<Object> l = new ArrayList<>();
                 for (App.Track t : App.library) l.add(Json.o("name", t.name, "bpm", t.bpm, "dur", t.buffer.duration, "live", t.buffer.id != 0, "id", t.buffer.id, "missing", t.missing, "stale", t.stale,
                     "key", t.buffer.key, "cam", t.buffer.camelot, "keyConf", t.buffer.keyConf, "lufs", Double.isNaN(t.buffer.lufs) ? null : (Object) t.buffer.lufs, "peakDb", Double.isNaN(t.buffer.peakDb) ? null : (Object) t.buffer.peakDb,
                     "tags", t.buffer.tags, "an", t.buffer.an, "keyText", t.keyText(), "loudText", t.loudText(), "bpmText", t.bpmText(), "tip", String.valueOf(t.tip()),
-                    "path", t.file == null ? "" : t.file.getPath(), "peaks", t.buffer.peaks.length, "cue", t.buffer.cue, "mb", Lib.bytes(t) / 1048576.0));
+                    "path", t.file == null ? "" : t.file.getPath(), "peaks", Lib.peaks(t).length, "uid", (double) t.id, "wave", t.wave, "cue", t.buffer.cue, "mb", Lib.bytes(t) / 1048576.0));
                 List<Object> cols = new ArrayList<>(), row0 = new ArrayList<>();
                 if (Main.libTable != null) for (int ci = 0; ci < Main.libTable.getColumnCount(); ci++) { cols.add(Main.libTable.getColumnName(ci)); row0.add(Main.libTable.getRowCount() > 0 ? String.valueOf(Main.libTable.getValueAt(0, ci)) : ""); }
                 return Json.o("cols", cols, "row0", row0, "filling", Lib.filling, "lacking", Lib.lacking().size(), "anBtn", Main.libBtn.get("an").isVisible() ? Main.libBtn.get("an").getText() : "", "lib", l, "sel", App.libSel, "liveMb", Lib.liveBytes() / 1048576.0, "budgetMb", Lib.budget / 1048576.0, "file", String.valueOf(Lib.file));
@@ -263,7 +307,7 @@ final class TestPort {
                 return Json.o("err", "no control " + key);
             }
             case "net" -> { if (m.containsKey("set")) Remote.set(Json.obj(m.get("set"))); return Remote.dump(); }
-            case "flush" -> { Store.flush(); Lib.flush(); return Json.o("ok", true); }
+            case "flush" -> { Store.flush(); boolean ok = Lib.flushWait(60000); return Json.o("ok", ok, "writes", Lib.writes, "saveErr", String.valueOf(Lib.saveError())); }
             case "quit" -> { EN.later(50, Main::quit); return Json.o("ok", true); }
             default -> { return Json.o("err", "unknown command " + c); }
         }

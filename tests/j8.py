@@ -17,7 +17,7 @@ if PHASE == 1:
     FILES = ["tagged.mp3", "tagged.flac", "tagged.m4a", "tagged.ogg", "wrongtag.mp3", "key-F#m.wav", "key-Eb.wav", "loud-20.wav", "loud-8.wav", "kick126.wav"]
     for n in FILES: shutil.copy(SRC + n, LOC + n)
     for n in ("key-Am.wav", "tagged.mp3", "loud-20.wav"): shutil.copy(SRC + n, LOC + "old/" + n)
-    L = lib(); check("table: columns for key and loudness", L["cols"] == ["#", "Трек", "BPM", "Тональность", "LUFS", "Длина", "Дека"], str(L["cols"]))
+    L = lib(); check("table: columns for key and loudness (15.3: one column per field)", L["cols"] == ["#", "Название", "Исполнитель", "Альбом", "Длина", "BPM", "Тональность", "Жанр", "LUFS", "Формат", "Анализ", "Дека"], str(L["cols"]))
     j("add", files=[SEEN + n for n in FILES]); check("add: ten files arrive", settle(10), str([t["name"] for t in lib()["lib"]]))
     T = {t["path"].replace("\\", "/").split("/")[-1]: t for t in lib()["lib"]}
     # ---- tags
@@ -45,10 +45,16 @@ if PHASE == 1:
     check("no button «Анализ» while every track has the full analysis", L["anBtn"] == "" and lib()["lacking"] == 0, lib()["anBtn"])
     j("flush"); j("quit" if False else "flush")
     # ---- a library as 12.4 wrote it: three more tracks without key / loudness / tags, named by file
-    P = "/tmp/jt/cfg/library.json"; S = json.load(open(P, encoding="utf-8")); base = os.path.dirname(S["tracks"][0]["path"].replace("\\", "/")); sep = "\\" if "\\" in S["tracks"][0]["path"] else "/"
-    json.dump({"n": len(S["tracks"]), "tracks": [[t["name"], t["key"], t["cam"], t["lufs"], t["tags"]] for t in S["tracks"]]}, open("/tmp/jt/j8.json", "w"))
+    # 15.3: the program writes collection.json now. library.json is made here the way 12.5 wrote it (waveform as 560
+    # numbers per track, playlists by path) from what the collection holds; the next start has only this file.
+    C = json.load(open("/tmp/jt/cfg/collection.json", encoding="utf-8")); base = os.path.dirname(C["tracks"][0]["path"].replace("\\", "/")); sep = "\\" if "\\" in C["tracks"][0]["path"] else "/"
+    S = {"v": 1, "tracks": [], "playlists": [{"name": "Старый список", "tracks": [C["tracks"][3]["path"], C["tracks"][1]["path"], "/no/such/file.mp3"]}], "view": ""}
+    for k, t in enumerate(C["tracks"]):
+        o = {x: t[x] for x in ("path", "size", "mtime", "name", "bpm", "dur", "sr", "ch", "cue", "an", "key", "cam", "keyConf", "lufs", "peakDb", "tags")}
+        o["peaks"] = [(i * 7 + k * 13) % 1000 for i in range(560)]; S["tracks"].append(o)
+    json.dump({"n": len(S["tracks"]), "tracks": [[t["name"], t["key"], t["cam"], t["lufs"], t["tags"]] for t in S["tracks"]], "pl": [C["tracks"][3]["name"], C["tracks"][1]["name"]]}, open("/tmp/jt/j8.json", "w"))
     for n in ("key-Am.wav", "tagged.mp3", "loud-20.wav"):
-        st = os.stat(LOC + "old/" + n); S["tracks"].append({"path": (base + "/old/" + n).replace("/", sep), "size": st.st_size, "mtime": S["tracks"][0]["mtime"] if False else int(st.st_mtime * 1000), "name": n.rsplit(".", 1)[0], "bpm": 128, "dur": 24.0, "sr": 44100, "ch": 2, "cue": 0.1, "peaks": [100] * 560})
+        st = os.stat(LOC + "old/" + n); S["tracks"].append({"path": (base + "/old/" + n).replace("/", sep), "size": st.st_size, "mtime": int(st.st_mtime * 1000), "name": n.rsplit(".", 1)[0], "bpm": 128, "dur": 24.0, "sr": 44100, "ch": 2, "cue": 0.1, "peaks": [100] * 560})
     json.dump({"S": S}, open("/tmp/jt/j8-old.json", "w"))
     sys.exit(0 if j.done() else 1)
 
@@ -56,6 +62,11 @@ if PHASE == 2:
     before = json.load(open("/tmp/jt/j8.json")); L = lib(); e0 = eng()
     now = [[t["name"], t["key"], t["cam"], t["lufs"], t["tags"]] for t in L["lib"]]
     check("restart: names, key, loudness and tags of every track are back", now[:before["n"]] == before["tracks"], str(now[:2]))
+    # 15.3: this start had only library.json of the old kind
+    import hashlib; OLD = "/tmp/jt/cfg/library.json"; h0 = hashlib.sha256(open(OLD, "rb").read()).hexdigest()
+    check("old library -> collection: every waveform arrives value for value", all(j("wave", i=k)["peaks"] == [(i * 7 + k * 13) % 1000 for i in range(560)] for k in range(before["n"])) and j("wave", i=before["n"])["peaks"] == [100] * 560, str(j("wave", i=0)["peaks"][:8]))
+    P = j("pl")["lists"]; check("old library -> collection: the playlist keeps its tracks in order (a path that is not in the library is left out)", len(P) == 1 and P[0]["name"] == "Старый список" and P[0]["tracks"] == before["pl"], str(P))
+    j("flush"); check("old library -> collection: collection.json and collection.wave are written, library.json is not touched", os.path.isfile("/tmp/jt/cfg/collection.json") and os.path.isfile("/tmp/jt/cfg/collection.wave") and hashlib.sha256(open(OLD, "rb").read()).hexdigest() == h0, "")
     check("restart: nothing was analysed for that", e0["analysed"] == 0 and e0["tracks"] == 0, str(e0))
     old = [t for t in L["lib"] if "/old/" in t["path"].replace("\\", "/")]
     check("old library (12.4): its tracks are there, without key and loudness yet, not marked as changed", len(old) == 3 and all(t["an"] == 0 and t["cam"] == "" and t["lufs"] is None and not t["stale"] and not t["missing"] for t in old) and L["lacking"] == 3, str([(t["name"], t["an"], t["stale"], t["missing"]) for t in old]))
@@ -67,7 +78,8 @@ if PHASE == 2:
     check("old library: the button is gone afterwards", L["anBtn"] == "", L["anBtn"])
     i = [t["name"] for t in L["lib"]].index("key-F#m"); j("load", deck="A", i=i); j.wait(lambda: j.st()["A"]["name"] == "key-F#m", 30); e2 = eng()
     check("a track with the full analysis loads into a deck without a new analysis", e2["analysed"] == 3 and e2["tracks"] == 1, str(e2))
-    j("flush"); S = json.load(open("/tmp/jt/cfg/library.json", encoding="utf-8"))
+    j("flush"); S = json.load(open("/tmp/jt/cfg/collection.json", encoding="utf-8"))
+    check("old library: library.json is still the file of the old version after the analysis", hashlib.sha256(open(OLD, "rb").read()).hexdigest() == h0, "")
     check("file: key, loudness and tags are saved for all 13 tracks", len(S["tracks"]) == 13 and all(t.get("an") == 2 and "lufs" in t and "tags" in t for t in S["tracks"]), str(len(S["tracks"])))
     j("shot", path=TP + "j8-library.png", scale=1)
     sys.exit(0 if j.done() else 1)

@@ -273,7 +273,7 @@ public final class Main {
         Dev.listen();
         Dev.onState = Main::pills;
         Midi.onChange = Main::pills;
-        App.libChanged = Main::libRefresh;
+        App.libView = Main::libRefresh;
         EN.on("open", m -> onOpen());
         EN.on("fail", m -> { setPill(pEngine, "Движок: нет связи", 2); App.log("(!) " + m.get("why")); App.log(App.MAC ? "Запускайте программу значком «DJM800 DJ App» — он включает звуковой движок и открывает это окно." : "Запускайте программу файлом DJM800.exe — он включает звуковой движок и открывает это окно."); });
         EN.on("close", m -> { setPill(pEngine, "Движок: связь потеряна", 2); App.log("(!) Связь со звуковым движком потеряна" + (m.get("why") != null ? ": " + m.get("why") : "") + ". Закройте окно и запустите DJM800.exe заново."); });
@@ -371,7 +371,7 @@ public final class Main {
             if (Dev.recOn) EN.send("t", "rec", "on", false);
             EN.flush();
             Store.flush();
-            Lib.flush();
+            Lib.close();                                             // 15.3: waits until the writer thread has the collection on the disk
         } catch (Throwable e) { e.printStackTrace(); }
         frame.setVisible(false);
         Timer t = new Timer(Dev.recOn ? 400 : 60, e -> System.exit(0));
@@ -412,7 +412,21 @@ public final class Main {
         JButton an = lb("an", "Анализ", "");
         an.setToolTipText("Досчитать тональность, громкость и теги у треков, добавленных в прошлой версии. Ещё раз — остановить.");
         an.addActionListener(e -> { if (ready) Lib.fill(); });
-        p.add(UI.row(UI.note("Поиск"), q, add, demo, toA, toB, toPl, up, down, del, an, libInfo), BorderLayout.NORTH);
+        q.setToolTipText("Ищет в названии, исполнителе, альбоме, жанре, годе и имени файла; несколько слов — должны найтись все. Код тональности («8A», «Am») — точное совпадение.");
+        JButton colsBtn = lb("cols", "Колонки…", "");
+        colsBtn.setToolTipText("Какие колонки показывать. То же — правой кнопкой мыши по заголовку таблицы. Щелчок по заголовку — сортировка.");
+        /* 15.3: filters. They narrow the list together with the search. */
+        fGenre = UI.combo(160); fKey = UI.combo(92); fStatus = UI.combo(132);
+        fBpmLo = new JTextField(4); fBpmHi = new JTextField(4);
+        JButton fReset = lb("fReset", "Сброс", "");
+        fReset.setToolTipText("Убрать поиск и все фильтры");
+        libCount = UI.note("");
+        JPanel north = new JPanel();
+        north.setOpaque(false);
+        north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
+        north.add(UI.row(UI.note("Поиск"), q, add, demo, toA, toB, toPl, up, down, del, an, colsBtn));
+        north.add(UI.row(UI.note("Жанр"), fGenre, UI.note("Тональность"), fKey, UI.note("BPM от"), fBpmLo, UI.note("до"), fBpmHi, UI.note("Анализ"), fStatus, fReset, libCount, libInfo));
+        p.add(north, BorderLayout.NORTH);
 
         /* ---- the lists ---- */
         plModel = new javax.swing.DefaultListModel<>();
@@ -436,46 +450,68 @@ public final class Main {
         p.add(left, BorderLayout.WEST);
 
         /* ---- the tracks ---- */
+        /* 15.3: one column per field; the model has every column, the table shows the chosen ones. The rows are the
+           list of App.libList() - searched, filtered and ordered there, once per change. */
         libModel = new AbstractTableModel() {
             @Override public int getRowCount() { return App.libList().size(); }
-            @Override public int getColumnCount() { return 7; }
-            @Override public String getColumnName(int c) { return new String[] {"#", "Трек", "BPM", "Тональность", "LUFS", "Длина", "Дека"}[c]; }
+            @Override public int getColumnCount() { return COLS.length; }
+            @Override public String getColumnName(int c) { return COLS[c].title(); }
             @Override public Object getValueAt(int r, int c) {
                 List<Track> l = App.libList();
-                if (r >= l.size()) return "";
-                Track t = l.get(r);
-                return switch (c) {
-                    case 0 -> String.valueOf(Lib.view == null ? App.library.indexOf(t) + 1 : Lib.view.tracks.indexOf(t) + 1);
-                    case 1 -> t.missing ? t.name + "   — файл не найден" : t.name;
-                    case 2 -> t.bpmText();
-                    case 3 -> t.keyText();
-                    case 4 -> t.loudText();
-                    case 5 -> App.fmt(t.buffer.duration);
-                    default -> (App.A != null && App.A.track == t ? "A " : "") + (App.B != null && App.B.track == t ? "B" : "")
-                        + (App.A != null && App.A.pending == t ? "…A " : "") + (App.B != null && App.B.pending == t ? "…B" : "");
-                };
+                return r >= l.size() ? "" : cell(l.get(r), COLS[c].id());
             }
         };
-        libTable = new JTable(libModel);
+        libTable = new JTable() {
+            // as wide as the window when the columns fit, else a horizontal scroll bar instead of squeezed columns
+            @Override public boolean getScrollableTracksViewportWidth() { return getParent() != null && getPreferredSize().width < getParent().getWidth(); }
+            // the tip of a row is made when the mouse asks for it, not for every cell that is painted
+            @Override public String getToolTipText(MouseEvent e) { int r = rowAtPoint(e.getPoint()); List<Track> l = App.libList(); return r >= 0 && r < l.size() ? l.get(r).tip() : null; }
+        };
+        libTable.setAutoCreateColumnsFromModel(false);
+        libTable.setModel(libModel);
+        libTable.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
         libTable.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         libTable.setRowHeight(22); libTable.setFocusable(false); libTable.setShowVerticalLines(false); libTable.setFillsViewportHeight(true);
-        libTable.getTableHeader().setReorderingAllowed(false);
-        int[] cw = {36, 430, 90, 130, 56, 56, 50};
-        for (int i = 0; i < cw.length; i++) libTable.getColumnModel().getColumn(i).setPreferredWidth(cw[i]);
+        libTable.getTableHeader().setReorderingAllowed(true);
+        colsLoad();
+        final javax.swing.table.TableCellRenderer headBase = libTable.getTableHeader().getDefaultRenderer();
+        libTable.getTableHeader().setDefaultRenderer((tb, v, sel, foc, r, c) -> {
+            String id = c >= 0 && c < tb.getColumnCount() ? String.valueOf(tb.getColumnModel().getColumn(c).getIdentifier()) : "";
+            return headBase.getTableCellRendererComponent(tb, id.equals(App.libSort) ? v + (App.libDesc ? "  ▼" : "  ▲") : v, sel, foc, r, c);
+        });
+        libTable.getTableHeader().setToolTipText("Щелчок — сортировка (ещё раз — в обратном порядке, третий раз — исходный порядок). Правая кнопка — выбор колонок. Колонки можно перетаскивать.");
+        libTable.getTableHeader().addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent e) {
+                if (!javax.swing.SwingUtilities.isLeftMouseButton(e) || libTable.getTableHeader().getCursor().getType() == java.awt.Cursor.E_RESIZE_CURSOR) return;
+                int c = libTable.getTableHeader().columnAtPoint(e.getPoint());
+                if (c >= 0) libSortBy(String.valueOf(libTable.getColumnModel().getColumn(c).getIdentifier()));
+            }
+            @Override public void mousePressed(MouseEvent e) { if (e.isPopupTrigger()) colsMenu().show(e.getComponent(), e.getX(), e.getY()); }
+            @Override public void mouseReleased(MouseEvent e) { if (e.isPopupTrigger()) colsMenu().show(e.getComponent(), e.getX(), e.getY()); }
+        });
+        libTable.getColumnModel().addColumnModelListener(new javax.swing.event.TableColumnModelListener() {
+            @Override public void columnAdded(javax.swing.event.TableColumnModelEvent e) { }
+            @Override public void columnRemoved(javax.swing.event.TableColumnModelEvent e) { }
+            @Override public void columnMoved(javax.swing.event.TableColumnModelEvent e) { if (e.getFromIndex() != e.getToIndex()) colsSave(); }
+            @Override public void columnMarginChanged(javax.swing.event.ChangeEvent e) { colsSave(); }
+            @Override public void columnSelectionChanged(javax.swing.event.ListSelectionEvent e) { }
+        });
         libTable.setDefaultRenderer(Object.class, new javax.swing.table.DefaultTableCellRenderer() {
             @Override public Component getTableCellRendererComponent(JTable tb, Object v, boolean sel, boolean foc, int r, int c) {
                 Component x = super.getTableCellRendererComponent(tb, v, sel, false, r, c);
                 List<Track> l = App.libList();
-                boolean gone = r < l.size() && l.get(r).missing;
-                x.setForeground(gone ? new Color(0xb06a6a) : sel ? tb.getSelectionForeground() : tb.getForeground());
-                if (x instanceof javax.swing.JComponent jc) jc.setToolTipText(r < l.size() ? l.get(r).tip() : null);
+                Track t = r < l.size() ? l.get(r) : null;
+                String id = String.valueOf(tb.getColumnModel().getColumn(c).getIdentifier());
+                int rank = t == null ? 0 : t.statusRank();
+                x.setForeground(rank == 3 ? new Color(0xb06a6a) : id.equals("status") && (rank == 1 || rank == 2) ? new Color(0xd0a040) : sel ? tb.getSelectionForeground() : tb.getForeground());
+                setHorizontalAlignment(id.equals("n") || id.equals("dur") || id.equals("lufs") ? RIGHT : LEFT);
                 return x;
             }
         });
         JScrollPane sp = new JScrollPane(libTable);
         sp.getVerticalScrollBar().setUnitIncrement(22);
         p.add(sp, BorderLayout.CENTER);
-        libTable.getSelectionModel().addListSelectionListener(e -> { if (!libFilling && libTable.getSelectionModel().getLeadSelectionIndex() >= 0 && libTable.getSelectedRow() >= 0) App.libSel = libTable.getSelectionModel().getLeadSelectionIndex(); });
+        libTable.getSelectionModel().addListSelectionListener(e -> { if (!libFilling && libTable.getSelectionModel().getLeadSelectionIndex() >= 0 && libTable.getSelectedRow() >= 0) App.libSel = shownSel = libTable.getSelectionModel().getLeadSelectionIndex(); });
         libTable.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() != 2 || !ready || javax.swing.SwingUtilities.isRightMouseButton(e)) return;
@@ -503,11 +539,19 @@ public final class Main {
             }
         });
         q.getDocument().addDocumentListener(new DocumentListener() {
-            void go() { App.libQuery = q.getText().trim(); App.libSel = 0; libRefresh(); }
+            void go() { if (libFilling) return; App.libQuery = q.getText().trim(); App.libSel = 0; libRefresh(); }
             @Override public void insertUpdate(DocumentEvent e) { go(); }
             @Override public void removeUpdate(DocumentEvent e) { go(); }
             @Override public void changedUpdate(DocumentEvent e) { go(); }
         });
+        libQ = q;
+        java.awt.event.ActionListener filt = e -> { if (!libFilling) filtersRead(); };
+        fGenre.addActionListener(filt); fKey.addActionListener(filt); fStatus.addActionListener(filt);
+        fBpmLo.addActionListener(filt); fBpmHi.addActionListener(filt);
+        java.awt.event.FocusAdapter fl = new java.awt.event.FocusAdapter() { @Override public void focusLost(java.awt.event.FocusEvent e) { if (!libFilling) filtersRead(); } };
+        fBpmLo.addFocusListener(fl); fBpmHi.addFocusListener(fl);
+        fReset.addActionListener(e -> libFilter("", "", "", "", 0, 0));
+        colsBtn.addActionListener(e -> colsMenu().show(colsBtn, 0, colsBtn.getHeight()));
         add.addActionListener(e -> chooseFiles());
         demo.addActionListener(e -> { if (ready) App.loadDemos(); });
         toA.addActionListener(e -> { if (ready && !Midi.pickLearn("loadA")) { App.libLoad(App.A); libRefresh(); } });
@@ -517,7 +561,8 @@ public final class Main {
             List<Track> ts = selTracks();
             if (ts.isEmpty()) return;
             if (Lib.view != null) Lib.remove(Lib.view, ts);                        // out of the playlist only
-            else for (Track t : ts) App.removeTrack(t);                            // out of the library (and of every playlist)
+            // 15.3: out of the library (and of every playlist) - asked first, the analysis of the tracks goes with them
+            else if (UI.confirm(p, "Убрать из библиотеки треков: " + ts.size() + "?\nФайлы на диске останутся. Анализ этих треков и их места в плейлистах будут удалены.")) App.removeTracks(ts);
         });
         toPl.addActionListener(e -> {
             if (!ready) return;
@@ -526,8 +571,8 @@ public final class Main {
             plMenu(m);
             m.show(toPl, 0, toPl.getHeight());
         });
-        up.addActionListener(e -> { Track t = selTrack(); if (ready && t != null && Lib.view != null && App.libQuery.isEmpty()) Lib.move(Lib.view, t, -1); });
-        down.addActionListener(e -> { Track t = selTrack(); if (ready && t != null && Lib.view != null && App.libQuery.isEmpty()) Lib.move(Lib.view, t, 1); });
+        up.addActionListener(e -> { Track t = selTrack(); if (ready && t != null && Lib.view != null && !App.libNarrowed() && !App.libOrdered()) Lib.move(Lib.view, t, -1); });
+        down.addActionListener(e -> { Track t = selTrack(); if (ready && t != null && Lib.view != null && !App.libNarrowed() && !App.libOrdered()) Lib.move(Lib.view, t, 1); });
         plNew.addActionListener(e -> { if (ready) newPlaylist(List.of()); });
         plName.addActionListener(e -> {
             if (!ready || Lib.view == null) { App.log("Выберите плейлист слева"); return; }
@@ -584,44 +629,262 @@ public final class Main {
         if (r < 0 || !libTable.isRowSelected(r)) r = libTable.getSelectedRow();
         return r >= 0 && r < l.size() ? l.get(r) : null;
     }
+    /* ---------------- 15.3: columns, order, filters ---------------- */
+    record Col(String id, String title, int width) {}
+    static final Col[] COLS = {
+        new Col("n", "#", 42), new Col("title", "Название", 220), new Col("artist", "Исполнитель", 150), new Col("album", "Альбом", 130), new Col("dur", "Длина", 54),
+        new Col("bpm", "BPM", 66), new Col("key", "Тональность", 106), new Col("genre", "Жанр", 104), new Col("lufs", "LUFS", 52), new Col("fmt", "Формат", 104),
+        new Col("path", "Расположение", 280), new Col("status", "Анализ", 104), new Col("deck", "Дека", 46)};
+    /** shown when the user has not chosen: every field but the place of the file (it is in the list "Колонки…" and in the tip of the row) */
+    static final String[] COLS_USUAL = {"n", "title", "artist", "album", "dur", "bpm", "key", "genre", "lufs", "fmt", "status", "deck"};
+    private static javax.swing.JComboBox<UI.Opt> fGenre, fKey, fStatus;
+    private static JTextField fBpmLo, fBpmHi, libQ;
+    private static JLabel libCount;
+    private static List<Track> shown = List.of();           // the list that the table showed after the last refresh
+    private static String shownKey = "";
+    private static int shownSel = -1;
+    private static long genresRev = -1;
+    private static String genresSig = "", keysSig = "";
+    /** what a cell of the table shows */
+    static String cell(Track t, String id) {
+        return switch (id) {
+            case "n" -> String.valueOf(App.libPos(t) + 1);
+            case "title" -> t.title();
+            case "artist" -> t.artist();
+            case "album" -> t.album();
+            case "dur" -> t.buffer == null ? "" : App.fmt(t.buffer.duration);
+            case "bpm" -> t.bpmText();
+            case "key" -> t.keyText();
+            case "genre" -> t.genre();
+            case "lufs" -> t.loudText();
+            case "fmt" -> t.fmt();
+            case "path" -> t.file == null ? "" : t.file.getPath();
+            case "status" -> t.status();
+            case "deck" -> (App.A != null && App.A.track == t ? "A " : "") + (App.B != null && App.B.track == t ? "B" : "")
+                + (App.A != null && App.A.pending == t ? "…A " : "") + (App.B != null && App.B.pending == t ? "…B" : "");
+            default -> "";
+        };
+    }
+    private static int colIndex(String id) { for (int i = 0; i < COLS.length; i++) if (COLS[i].id().equals(id)) return i; return -1; }
+    /** the columns of the last session (settings: "libCols" = [[id, width] ...] in the order shown); all columns when there are none */
+    private static void colsLoad() {
+        List<Object> saved = Json.arr(Store.get("libCols"));
+        List<String> ids = new ArrayList<>(); List<Integer> ws = new ArrayList<>();
+        for (Object o : saved) { List<Object> x = Json.arr(o); if (x.size() >= 1) { String id = String.valueOf(x.get(0)); if (colIndex(id) >= 0 && !ids.contains(id)) { ids.add(id); ws.add(x.size() > 1 ? Json.integer(x.get(1), 0) : 0); } } }
+        if (ids.isEmpty()) for (String id : COLS_USUAL) { ids.add(id); ws.add(0); }
+        colsSet(ids, ws);
+        String so = Json.str(Store.get("libSort"), "");
+        App.libSort = colIndex(so) > 0 ? so : ""; App.libDesc = Json.bool(Store.get("libDesc"));
+    }
+    private static boolean colsBusy;
+    /** shows these columns in this order; width 0 = the usual width of the column */
+    static void colsSet(List<String> ids, List<Integer> widths) {
+        colsBusy = true;
+        javax.swing.table.TableColumnModel cm = libTable.getColumnModel();
+        while (cm.getColumnCount() > 0) cm.removeColumn(cm.getColumn(0));
+        for (int k = 0; k < ids.size(); k++) {
+            int i = colIndex(ids.get(k));
+            if (i < 0) continue;
+            int w = widths != null && k < widths.size() && widths.get(k) >= 20 ? widths.get(k) : COLS[i].width();
+            javax.swing.table.TableColumn tc = new javax.swing.table.TableColumn(i, w);
+            tc.setIdentifier(COLS[i].id()); tc.setHeaderValue(COLS[i].title()); tc.setMinWidth(24);
+            cm.addColumn(tc);
+        }
+        colsBusy = false;
+    }
+    static List<String> colsShown() {
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < libTable.getColumnCount(); i++) l.add(String.valueOf(libTable.getColumnModel().getColumn(i).getIdentifier()));
+        return l;
+    }
+    static void colsSave() {
+        if (colsBusy || libTable == null) return;
+        List<Object> l = new ArrayList<>();
+        for (int i = 0; i < libTable.getColumnCount(); i++) { javax.swing.table.TableColumn tc = libTable.getColumnModel().getColumn(i); l.add(Json.a(String.valueOf(tc.getIdentifier()), (double) tc.getWidth())); }
+        Store.set("libCols", l);
+    }
+    /** shows or hides one column (a hidden column comes back at its usual place among the shown ones) */
+    static void colShow(String id, boolean on) {
+        List<String> ids = colsShown(); List<Integer> ws = new ArrayList<>();
+        for (int i = 0; i < libTable.getColumnCount(); i++) ws.add(libTable.getColumnModel().getColumn(i).getWidth());
+        int at = ids.indexOf(id);
+        if (on == (at >= 0) || colIndex(id) < 0) return;
+        if (!on) { if (ids.size() <= 1) return; ids.remove(at); ws.remove(at); }
+        else {
+            int k = 0;                                       // after the last shown column that stands before it in the usual order
+            for (int i = 0; i < ids.size(); i++) if (colIndex(ids.get(i)) < colIndex(id)) k = i + 1;
+            ids.add(k, id); ws.add(k, 0);
+        }
+        colsSet(ids, ws);
+        colsSave();
+        if (!on && id.equals(App.libSort)) libSortSet("", false);
+        libTable.getTableHeader().repaint();
+    }
+    private static javax.swing.JPopupMenu colsMenu() {
+        javax.swing.JPopupMenu m = new javax.swing.JPopupMenu();
+        List<String> ids = colsShown();
+        for (Col c : COLS) {
+            javax.swing.JCheckBoxMenuItem it = new javax.swing.JCheckBoxMenuItem(c.title(), ids.contains(c.id()));
+            it.addActionListener(e -> colShow(c.id(), it.isSelected()));
+            m.add(it);
+        }
+        m.addSeparator();
+        javax.swing.JMenuItem all = new javax.swing.JMenuItem("Все колонки"), usual = new javax.swing.JMenuItem("Как в начале");
+        all.addActionListener(e -> { List<String> l = new ArrayList<>(); for (Col c : COLS) l.add(c.id()); colsSet(l, null); colsSave(); libTable.getTableHeader().repaint(); });
+        usual.addActionListener(e -> { colsSet(List.of(COLS_USUAL), null); colsSave(); libTable.getTableHeader().repaint(); });
+        m.add(all); m.add(usual);
+        return m;
+    }
+    /** a click on the head of a column: ascending, descending, then the order of the list itself again */
+    static void libSortBy(String id) {
+        if (id.equals("n")) libSortSet("", false);
+        else if (!id.equals(App.libSort)) libSortSet(id, false);
+        else if (!App.libDesc) libSortSet(id, true);
+        else libSortSet("", false);
+    }
+    static void libSortSet(String id, boolean desc) {
+        App.libSort = colIndex(id) > 0 ? id : ""; App.libDesc = !App.libSort.isEmpty() && desc;
+        Store.set("libSort", App.libSort); Store.set("libDesc", App.libDesc);
+        libRefresh();
+        libTable.getTableHeader().repaint();
+    }
+    private static double bpmOf(JTextField f) { try { double v = Double.parseDouble(f.getText().trim().replace(',', '.')); return v > 0 && v < 1000 ? v : 0; } catch (NumberFormatException e) { return 0; } }
+    private static void filtersRead() {
+        App.fGenre = UI.val(fGenre); App.fKey = UI.val(fKey); App.fStatus = UI.val(fStatus);
+        App.fBpmLo = bpmOf(fBpmLo); App.fBpmHi = bpmOf(fBpmHi);
+        App.libSel = 0;
+        libRefresh();
+    }
+    /** sets the search and the filters (the reset button, the test port); null = leave as it is */
+    static void libFilter(String query, String genre, String key, String status, double lo, double hi) {
+        libFilling = true;
+        if (query != null) { App.libQuery = query.trim(); if (libQ != null) libQ.setText(query); }
+        if (genre != null) App.fGenre = genre;
+        if (key != null) App.fKey = key;
+        if (status != null) App.fStatus = status;
+        if (lo >= 0) { App.fBpmLo = lo; fBpmLo.setText(lo > 0 ? App.trim(lo) : ""); }
+        if (hi >= 0) { App.fBpmHi = hi; fBpmHi.setText(hi > 0 ? App.trim(hi) : ""); }
+        libFilling = false;
+        App.libSel = 0;
+        genresRev = -1;
+        libRefresh();
+    }
+    /** the values that the filters offer: the genres and the keys that the collection has, with the number of tracks */
+    private static void filtersFill() {
+        if (genresRev == Lib.rev) return;
+        genresRev = Lib.rev;
+        java.util.TreeMap<String, int[]> g = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        int[] keys = new int[26];
+        for (Track t : App.library) {
+            String v = t.genre();
+            if (!v.isEmpty()) g.computeIfAbsent(v, k -> new int[1])[0]++;
+            double k = t.buffer == null ? Double.NaN : App.camelotOrder(t.buffer.camelot);
+            if (!Double.isNaN(k)) keys[(int) k]++;
+        }
+        StringBuilder sig = new StringBuilder();
+        for (java.util.Map.Entry<String, int[]> e : g.entrySet()) sig.append(e.getKey()).append('\u0001').append(e.getValue()[0]).append('\u0002');
+        if (!sig.toString().equals(genresSig) || fGenre.getItemCount() == 0) {
+            genresSig = sig.toString();
+            fGenre.removeAllItems();
+            fGenre.addItem(new UI.Opt("", "Все жанры"));
+            for (java.util.Map.Entry<String, int[]> e : g.entrySet()) fGenre.addItem(new UI.Opt(e.getKey(), e.getKey() + "  (" + e.getValue()[0] + ")"));
+        }
+        if (!App.fGenre.isEmpty() && !g.containsKey(App.fGenre)) fGenre.addItem(new UI.Opt(App.fGenre, App.fGenre + "  (0)"));
+        UI.select(fGenre, App.fGenre);
+        String ks = java.util.Arrays.toString(keys);
+        if (!ks.equals(keysSig) || fKey.getItemCount() == 0) {
+            keysSig = ks;
+            fKey.removeAllItems();
+            fKey.addItem(new UI.Opt("", "Любая"));
+            for (int n = 1; n <= 12; n++) for (char m : new char[] {'A', 'B'}) { int c = keys[n * 2 + (m == 'B' ? 1 : 0)]; if (c > 0 || (n + "" + m).equalsIgnoreCase(App.fKey)) fKey.addItem(new UI.Opt(n + "" + m, n + "" + m + "  (" + c + ")")); }
+        }
+        UI.select(fKey, App.fKey.toUpperCase(java.util.Locale.ROOT));
+        if (fStatus.getItemCount() == 0) {
+            fStatus.addItem(new UI.Opt("", "Любой"));
+            for (String st : App.Track.STATUS) fStatus.addItem(new UI.Opt(st, st));
+        }
+        UI.select(fStatus, App.fStatus);
+    }
+    /** test port */
+    static javax.swing.JComboBox<UI.Opt> filterBox(String which) { return which.equals("genre") ? fGenre : which.equals("key") ? fKey : fStatus; }
+    static String libCountText() { return libCount == null ? "" : libCount.getText(); }
     /** test port: selects rows of the track table */
     static void libSelect(List<Integer> rows) {
         libFilling = true;
         libTable.clearSelection();
         for (int r : rows) if (r >= 0 && r < libTable.getRowCount()) libTable.addRowSelectionInterval(r, r);
         libFilling = false;
-        if (!rows.isEmpty()) App.libSel = rows.get(rows.size() - 1);
+        if (!rows.isEmpty()) App.libSel = shownSel = rows.get(rows.size() - 1);
     }
     static void libRefresh() {
         if (libModel == null) return;
         libFilling = true;
-        int[] keep = libTable.getSelectedRows();
-        libModel.fireTableDataChanged();
-        int n = App.libList().size();
-        if (n > 0) {
-            int i = (int) App.clamp(App.libSel, 0, n - 1);
-            boolean had = false;
-            for (int r : keep) if (r == i) had = true;
-            if (had) for (int r : keep) if (r < n) libTable.addRowSelectionInterval(r, r);       // several rows stay selected while the list itself is the same
-            libTable.addRowSelectionInterval(i, i);
-            libTable.scrollRectToVisible(libTable.getCellRect(i, 0, true));
-        }
-        if (plModel != null) {
-            plModel.clear();
-            plModel.addElement("Все треки  (" + App.library.size() + ")");
-            for (Lib.Playlist pl : Lib.playlists) plModel.addElement(pl.name + "  (" + pl.tracks.size() + ")");
-            plList.setSelectedIndex(Lib.view == null ? 0 : Lib.playlists.indexOf(Lib.view) + 1);
-        }
-        if (libInfo != null) {
-            JButton d = libBtn.get("del"), u = libBtn.get("up"), dn = libBtn.get("down");
-            d.setText(Lib.view == null ? "× Убрать" : "× Из плейлиста");
-            u.setEnabled(Lib.view != null); dn.setEnabled(Lib.view != null);
-            int lack = Lib.lacking().size(); JButton an = libBtn.get("an");
-            an.setVisible(lack > 0 || Lib.filling);
-            an.setText(Lib.filling ? "Стоп (" + Lib.fillDone + " / " + Lib.fillTotal + ")" : "Анализ: " + lack);
-            libInfo.setText("Двойной щелчок — в свободную деку. Файлы и папки можно перетащить в окно. В памяти: " + (Lib.liveBytes() >> 20) + " из " + (Lib.budget >> 20) + " МБ");
-        }
-        libFilling = false;
+        try {
+            filtersFill();
+            List<Track> now = App.libList();
+            int n = now.size(), cur = n == 0 ? -1 : (int) App.clamp(App.libSel, 0, n - 1);
+            /* The cursor and the selection belong to tracks, not to row numbers: when the list is put into another
+               order, or tracks come and go, the same tracks stay selected. They belong to row numbers when the
+               cursor itself was moved (MIDI browse, ▲ ▼) or another list is shown (search, filter, playlist). */
+            String key = App.libQuery + "\u0001" + App.fGenre + "\u0001" + App.fKey + "\u0001" + App.fStatus + "\u0001" + App.fBpmLo + "\u0001" + App.fBpmHi + "\u0001" + (Lib.view == null ? 0 : System.identityHashCode(Lib.view));
+            boolean same = key.equals(shownKey), follow = same && App.libSel == shownSel && now != shown;
+            int[] keep = libTable.getSelectedRows();
+            Rectangle vis = libTable.getVisibleRect();
+            boolean wasSeen = shownSel >= 0 && shownSel < libTable.getRowCount() && vis.intersects(libTable.getCellRect(shownSel, 0, true).x, libTable.getCellRect(shownSel, 0, true).y, Math.max(1, vis.width), libTable.getRowHeight());
+            java.util.BitSet rows = new java.util.BitSet();
+            boolean moved = !same || App.libSel != shownSel;
+            if (follow) {
+                java.util.Set<Track> sel = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+                for (int r : keep) if (r < shown.size()) sel.add(shown.get(r));
+                Track lead = shownSel >= 0 && shownSel < shown.size() ? shown.get(shownSel) : null;
+                int at = -1;
+                for (int i = 0; i < n; i++) { Track t = now.get(i); if (t == lead) at = i; if (!sel.isEmpty() && sel.contains(t)) rows.set(i); }
+                if (at >= 0) cur = at;
+            } else if (now == shown || same) {
+                boolean had = false;
+                for (int r : keep) if (r == cur) had = true;
+                if (had) for (int r : keep) if (r < n) rows.set(r);            // several rows stay selected while the list itself is the same
+            }
+            libModel.fireTableDataChanged();
+            if (n > 0) {
+                ListSelectionModel sm = libTable.getSelectionModel();
+                sm.setValueIsAdjusting(true);
+                for (int a = rows.nextSetBit(0); a >= 0; ) { int b = rows.nextClearBit(a); sm.addSelectionInterval(a, b - 1); a = rows.nextSetBit(b); }
+                sm.addSelectionInterval(cur, cur);
+                sm.setValueIsAdjusting(false);
+                if (moved || wasSeen) { Rectangle c = libTable.getCellRect(cur, 0, true); c.x = libTable.getVisibleRect().x; c.width = 1; libTable.scrollRectToVisible(c); }
+                App.libSel = cur;
+            }
+            shown = now; shownKey = key; shownSel = cur;
+            if (plModel != null) {
+                // the names of the lists are written again only when they differ (the list does not flicker and keeps its place)
+                List<String> names = new ArrayList<>();
+                names.add("Все треки  (" + App.library.size() + ")");
+                for (Lib.Playlist pl : Lib.playlists) names.add(pl.name + "  (" + pl.tracks.size() + ")");
+                boolean eq = names.size() == plModel.size();
+                for (int i = 0; eq && i < names.size(); i++) eq = names.get(i).equals(plModel.get(i));
+                if (!eq) { plModel.clear(); for (String x : names) plModel.addElement(x); }
+                int want = Lib.view == null ? 0 : Lib.playlists.indexOf(Lib.view) + 1;
+                if (plList.getSelectedIndex() != want) plList.setSelectedIndex(want);
+            }
+            if (libInfo != null) {
+                JButton d = libBtn.get("del"), u = libBtn.get("up"), dn = libBtn.get("down");
+                d.setText(Lib.view == null ? "× Убрать" : "× Из плейлиста");
+                boolean mv = Lib.view != null && !App.libNarrowed() && !App.libOrdered();
+                u.setEnabled(mv); dn.setEnabled(mv);
+                String why = Lib.view == null ? "Порядок меняется внутри плейлиста" : mv ? "Передвинуть трек в плейлисте" : "Чтобы менять порядок плейлиста, уберите поиск, фильтры и сортировку (щелчок по «#»)";
+                u.setToolTipText(why); dn.setToolTipText(why);
+                int lack = Lib.lacking().size(); JButton an = libBtn.get("an");
+                an.setVisible(lack > 0 || Lib.filling);
+                an.setText(Lib.filling ? "Стоп (" + Lib.fillDone + " / " + Lib.fillTotal + ")" : "Анализ: " + lack);
+                libInfo.setText("•  в памяти " + (Lib.liveBytes() >> 20) + " из " + (Lib.budget >> 20) + " МБ");
+                libInfo.setToolTipText("Декодированный звук треков, который держит движок. Двойной щелчок по треку — в свободную деку. Файлы и папки можно перетащить в окно.");
+                int total = Lib.base().size();
+                String err = Lib.saveError();
+                libCount.setText((n == total ? "Треков: " + total : "Показано " + n + " из " + total) + (err != null ? "   (!) библиотека не сохранена: " + err : ""));
+                libCount.setForeground(err != null ? new Color(0xff8a70) : UI.MUTED);
+            }
+        } finally { libFilling = false; }
     }
 
     /* ================= Setup ================= */

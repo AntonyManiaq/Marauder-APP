@@ -19,7 +19,7 @@ import java.util.function.IntSupplier;
  */
 final class App {
     private App() {}
-    static final String VERSION = "12.5.1";
+    static final String VERSION = "15.3.0-browser-alpha.1";
     /** macOS (property djm.os: the tests set it to see the macOS texts and folders on another system) */
     static final boolean MAC = System.getProperty("djm.os", System.getProperty("os.name", "")).toLowerCase().contains("mac");
     static final boolean WIN = System.getProperty("djm.os", System.getProperty("os.name", "")).toLowerCase().contains("win");
@@ -128,6 +128,51 @@ final class App {
         String name; EN.Buf buffer; double bpm; int demo;
         /* 12.4: buffer.id == 0 = the sound is not in the engine now (it is decoded again from `file` when a deck needs it) */
         java.io.File file; long size, mtime, used; boolean stale, missing;
+        /* 15.3: id = the name of the track inside the library files (playlists point at it); wave = the place of its
+           waveform in the waveform file (-1 = none); added = when it came into the library; line / hay = what is written
+           to the library file for this track and the text that the search looks through (both made when needed) */
+        long id, added; int wave = -1; String line, hay;
+        String tagOf(String k) { return buffer == null ? "" : buffer.tag(k); }
+        /** the title of the tags, else the name of the track (the file name) */
+        String title() { String v = tagOf("title"); return v.isEmpty() ? name : v; }
+        String artist() { return tagOf("artist"); }
+        String album() { return tagOf("album"); }
+        String genre() { return tagOf("genre"); }
+        String ext() { if (file == null) return ""; String n = file.getName(); int i = n.lastIndexOf('.'); return i < 0 ? "" : n.substring(i + 1).toUpperCase(java.util.Locale.ROOT); }
+        /** kilobits per second of the file as a whole (size / length) */
+        int kbps() { return file == null || buffer == null || buffer.duration <= 0 || size <= 0 ? 0 : (int) Math.round(size * 8 / buffer.duration / 1000); }
+        /** "MP3 · 320 kbps" */
+        String fmt() {
+            if (file == null) return buffer == null ? "" : "демо";
+            int k = kbps();
+            return k > 0 ? ext() + " · " + k + " kbps" : ext();
+        }
+        /** "MP3 · 44.1 kHz · stereo · 320 kbps · 9.4 MB" */
+        String fmtLong() {
+            if (file == null) return "";
+            StringBuilder b = new StringBuilder(ext());
+            if (buffer != null && buffer.sampleRate > 0) b.append(" · ").append(App.trim(Math.round(buffer.sampleRate / 100) / 10.0)).append(" kHz");
+            if (buffer != null && buffer.channels > 0) b.append(" · ").append(buffer.channels == 1 ? "моно" : buffer.channels == 2 ? "стерео" : buffer.channels + " кан.");
+            int k = kbps();
+            if (k > 0) b.append(" · ").append(k).append(" kbps");
+            if (size > 0) b.append(" · ").append(App.trim(Math.round(size / 104857.6) / 10.0)).append(" МБ");
+            return b.toString();
+        }
+        String folder() { if (file == null) return ""; String d = file.getParent(); return d == null ? "" : d; }
+        /** 0 ready, 1 the analysis of an older version (no key / loudness), 2 the file changed since the analysis, 3 the file is not found, 4 no file (demo) */
+        int statusRank() { return file == null ? 4 : missing ? 3 : stale ? 2 : buffer != null && buffer.an < 2 ? 1 : 0; }
+        static final String[] STATUS = {"готов", "нужен анализ", "файл изменён", "файл не найден", "демо"};
+        String status() { return STATUS[statusRank()]; }
+        /** lower-case text for the search: name, tags, file name, format */
+        String hay() {
+            if (hay == null) {
+                StringBuilder b = new StringBuilder(name == null ? "" : name);
+                for (String k : new String[] {"title", "artist", "album", "genre", "year"}) { String v = tagOf(k); if (!v.isEmpty()) b.append('\n').append(v); }
+                if (file != null) b.append('\n').append(file.getName());
+                hay = b.toString().toLowerCase(java.util.Locale.ROOT);
+            }
+            return hay;
+        }
         /** 12.5: the name from the tags of the file ("Artist — Title") when it has them, else the file name */
         static String nameOf(java.io.File f, EN.Buf b) {
             String title = b.tag("title"), artist = b.tag("artist");
@@ -156,6 +201,7 @@ final class App {
                 if (!v.isEmpty()) s.append(kv[1]).append(": ").append(v.replace("&", "&amp;").replace("<", "&lt;")).append("<br>");
             }
             if (file != null) s.append("Файл: ").append(file.getPath().replace("&", "&amp;").replace("<", "&lt;")).append("<br>");
+            if (file != null) s.append("Формат: ").append(fmtLong()).append("<br>");
             if (!Double.isNaN(buffer.lufs)) s.append(String.format(java.util.Locale.ROOT, "Громкость: %.1f LUFS, пик %.1f dBFS<br>", buffer.lufs, buffer.peakDb));
             if (!buffer.camelot.isEmpty()) s.append("Тональность по анализу: ").append(buffer.key).append(" (").append(buffer.camelot).append(")").append(buffer.keyConf < 0.05 ? ", неуверенно" : "");
             return s.length() <= 6 ? null : s.toString();
@@ -349,14 +395,119 @@ final class App {
     static final List<Track> library = new ArrayList<>();
     static int libSel;
     static String libQuery = "";
-    static Runnable libChanged = () -> {};
-    /** the tracks shown in the library: the chosen playlist (or all tracks), narrowed by the search */
+    static Runnable libView = () -> {};                     // 15.3: the window shows the library again (set by Main)
+    static final Runnable libChanged = () -> { Lib.rev++; libView.run(); };
+    /* 15.3: the list of the browser = the chosen playlist (or all tracks), narrowed by the search and by the filters,
+       in the order of the chosen column. It is worked out once per change (Lib.rev), not for every cell of the table:
+       with 50 000 tracks one pass takes some tens of milliseconds. */
+    static String libSort = "";                 // id of the column the list is ordered by; "" = the order of the list itself
+    static boolean libDesc;
+    static String fGenre = "", fKey = "", fStatus = "";      // filters: genre of the tag, Camelot code, status name; "" = any
+    static double fBpmLo, fBpmHi;                           // 0 = no limit
+    private static List<Track> viewList = List.of();
+    private static List<Track> viewBase;
+    private static long viewRev = -1;
+    private static int viewSize = -1;
+    private static String viewKey = null;
+    private static java.util.IdentityHashMap<Track, Integer> posMap;
+    private static long posRev = -1;
+    private static List<Track> posBase;
+    static boolean libNarrowed() { return !libQuery.trim().isEmpty() || !fGenre.isEmpty() || !fKey.isEmpty() || !fStatus.isEmpty() || fBpmLo > 0 || fBpmHi > 0; }
+    static boolean libOrdered() { return !libSort.isEmpty(); }
+    /** the tracks shown in the library; do not change the list that comes back */
     static List<Track> libList() {
-        String q = libQuery.toLowerCase();
-        List<Track> l = new ArrayList<>();
-        // 12.5: the search also finds a key ("8a", "am") and the file name
-        for (Track t : Lib.base()) if (t.name.toLowerCase().contains(q) || (t.buffer != null && (t.buffer.camelot.toLowerCase().equals(q) || t.buffer.key.toLowerCase().equals(q))) || (t.file != null && t.file.getName().toLowerCase().contains(q))) l.add(t);
-        return l;
+        List<Track> base = Lib.base();
+        String key = libQuery + "\u0001" + libSort + "\u0001" + libDesc + "\u0001" + fGenre + "\u0001" + fKey + "\u0001" + fStatus + "\u0001" + fBpmLo + "\u0001" + fBpmHi;
+        if (viewBase == base && viewRev == Lib.rev && viewSize == base.size() && key.equals(viewKey)) return viewList;
+        String[] words = words(libQuery);
+        String g = fGenre.toLowerCase(java.util.Locale.ROOT);
+        ArrayList<Track> l = new ArrayList<>();
+        for (Track t : base) {
+            if (!g.isEmpty() && !t.genre().toLowerCase(java.util.Locale.ROOT).equals(g)) continue;
+            if (!fKey.isEmpty() && (t.buffer == null || !t.buffer.camelot.equalsIgnoreCase(fKey))) continue;
+            if (!fStatus.isEmpty() && !t.status().equals(fStatus)) continue;
+            if ((fBpmLo > 0 && !(t.bpm >= fBpmLo)) || (fBpmHi > 0 && !(t.bpm > 0 && t.bpm <= fBpmHi))) continue;
+            boolean ok = true;
+            // every word must be found: in the name, the tags or the file name - or be the key itself ("8a", "am")
+            for (String w : words) {
+                if (t.hay().contains(w) || (t.buffer != null && (t.buffer.camelot.toLowerCase(java.util.Locale.ROOT).equals(w) || t.buffer.key.toLowerCase(java.util.Locale.ROOT).equals(w)))) continue;
+                ok = false; break;
+            }
+            if (ok) l.add(t);
+        }
+        if (!libSort.isEmpty() && l.size() > 1) sortBy(l, libSort, libDesc);
+        viewList = java.util.Collections.unmodifiableList(l);
+        viewBase = base; viewRev = Lib.rev; viewSize = base.size(); viewKey = key;
+        return viewList;
+    }
+    /** the words of a search, in small letters; several words between double quotes are one piece ("deep house") */
+    static String[] words(String q) {
+        ArrayList<String> l = new ArrayList<>();
+        StringBuilder b = new StringBuilder();
+        boolean quote = false;
+        for (char c : q.toLowerCase(java.util.Locale.ROOT).toCharArray()) {
+            if (c == '"') { quote = !quote; continue; }
+            if (Character.isWhitespace(c) && !quote) { if (b.length() > 0) { l.add(b.toString()); b.setLength(0); } }
+            else b.append(c);
+        }
+        String last = b.toString().trim();
+        if (!last.isEmpty()) l.add(last);
+        return l.toArray(new String[0]);
+    }
+    /** the place (from 0) of a track in the list that is shown now (the playlist or all tracks) before search, filters and order; -1 = not in it */
+    static int libPos(Track t) {
+        List<Track> base = Lib.base();
+        if (posMap == null || posBase != base || posRev != Lib.rev || posMap.size() != base.size()) {
+            posMap = new java.util.IdentityHashMap<>(base.size() * 2);
+            for (int i = 0; i < base.size(); i++) posMap.put(base.get(i), i);
+            posBase = base; posRev = Lib.rev;
+        }
+        Integer i = posMap.get(t);
+        return i == null ? -1 : i;
+    }
+    /** orders the list by one column. Text: without regard to case; numbers: by value. Tracks without a value come last
+     *  in both directions; tracks with the same value keep the order they had. */
+    private static void sortBy(ArrayList<Track> l, String col, boolean desc) {
+        int n = l.size();
+        final String[] sk = new String[n]; final double[] nk = new double[n]; final boolean[] none = new boolean[n];
+        boolean text = switch (col) { case "title", "artist", "album", "genre", "fmt", "path" -> true; default -> false; };
+        for (int i = 0; i < n; i++) {
+            Track t = l.get(i); EN.Buf b = t.buffer;
+            if (text) {
+                String v = switch (col) { case "title" -> t.title(); case "artist" -> t.artist(); case "album" -> t.album(); case "genre" -> t.genre(); case "fmt" -> t.ext(); default -> t.file == null ? "" : t.file.getPath(); };
+                sk[i] = v == null ? "" : v.toLowerCase(java.util.Locale.ROOT); none[i] = sk[i].isEmpty();
+                if (col.equals("fmt")) nk[i] = t.kbps();
+            } else {
+                double v = switch (col) {
+                    case "bpm" -> t.bpm > 0 ? t.bpm : Double.NaN;
+                    case "lufs" -> b == null ? Double.NaN : b.lufs;
+                    case "dur" -> b == null || b.duration <= 0 ? Double.NaN : b.duration;
+                    case "key" -> camelotOrder(b == null ? "" : b.camelot.isEmpty() ? b.tag("camelot") : b.camelot);
+                    case "status" -> t.statusRank();
+                    case "deck" -> (A != null && (A.track == t || A.pending == t)) ? 0 : (B != null && (B.track == t || B.pending == t)) ? 1 : Double.NaN;
+                    default -> i;
+                };
+                nk[i] = v; none[i] = Double.isNaN(v);
+            }
+        }
+        Integer[] ix = new Integer[n];
+        for (int i = 0; i < n; i++) ix[i] = i;
+        final int dir = desc ? -1 : 1;
+        java.util.Arrays.sort(ix, (x, y) -> {
+            if (none[x] != none[y]) return none[x] ? 1 : -1;
+            int c = text ? sk[x].compareTo(sk[y]) : Double.compare(nk[x], nk[y]);
+            if (c == 0 && text) c = Double.compare(nk[x], nk[y]);
+            return c != 0 ? c * dir : Integer.compare(x, y);
+        });
+        ArrayList<Track> out = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) out.add(l.get(ix[i]));
+        l.clear(); l.addAll(out);
+    }
+    /** "8A" -> 16, "8B" -> 17 (the order of the Camelot wheel); NaN = no key */
+    static double camelotOrder(String c) {
+        if (c == null || c.length() < 2) return Double.NaN;
+        try { int n = Integer.parseInt(c.substring(0, c.length() - 1)); char m = Character.toUpperCase(c.charAt(c.length() - 1)); return n >= 1 && n <= 12 && (m == 'A' || m == 'B') ? n * 2 + (m == 'B' ? 1 : 0) : Double.NaN; }
+        catch (NumberFormatException e) { return Double.NaN; }
     }
     static void libSetSel(int i) { List<Track> L = libList(); if (L.isEmpty()) return; libSel = (int) clamp(i, 0, L.size() - 1); libChanged.run(); }
     static void libLoad(Deck d) {
@@ -367,8 +518,10 @@ final class App {
     static Track addTrack(String name, EN.Buf buffer, double bpm) {
         Track t = new Track();
         t.name = name; t.buffer = buffer; t.bpm = bpm > 0 ? bpm : buffer.bpm;
+        t.id = Lib.nextId++; t.added = System.currentTimeMillis();
         if (buffer.id != 0) { Lib.live.add(t); Lib.touch(t); }
         library.add(t);
+        Lib.rev++;
         libChanged.run();
         return t;
     }
@@ -395,7 +548,7 @@ final class App {
         d.track = t; d.buffer = t.buffer; d.name = t.name; d.bpm = t.bpm; d.trackNo = library.indexOf(t) + 1;
         d.hot[0] = d.hot[1] = d.hot[2] = Double.NaN; d.mem.clear(); d.loopIn = d.loopOut = Double.NaN; d.loopOn = false; d.scan = 0; d.bend = 0;
         d.cue = t.buffer.cue; d.pos = d.cue;
-        d.peaks = t.buffer.peaks; d.waveImg = null;
+        d.peaks = Lib.peaks(t); d.waveImg = null;                   // 15.3: the waveform is read from the library when a deck needs it
         log("Loaded → Deck " + d.id + ": " + t.name + (d.bpm > 0 ? " (" + trim(d.bpm) + " BPM)" : ""));
         if (old != null && old != t && !library.contains(old) && !Lib.busy(old)) Lib.release(old);   // it was removed from the library while it was on the deck
         Lib.trim();                                                  // the track that left this deck may give its memory back
@@ -420,9 +573,13 @@ final class App {
         i = k == Integer.MIN_VALUE ? 0 : k == Integer.MAX_VALUE ? n - 1 : ((i < 0 ? (k > 0 ? -1 : 0) : i) + k + n) % n;
         loadTrack(d, L.get(i), was);
     }
-    static void removeTrack(Track t) {
-        library.remove(t);
-        Lib.forget(t);
+    static void removeTrack(Track t) { removeTracks(List.of(t)); }
+    /** 15.3: many tracks at once = one pass through the collection, one save, one new picture of the list */
+    static void removeTracks(List<Track> ts) {
+        java.util.Set<Track> set = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        set.addAll(ts);
+        if (!library.removeIf(set::contains)) return;
+        Lib.forget(set);
         libChanged.run();
     }
     static void addFiles(List<java.io.File> files) { addFiles(files, null); }
@@ -453,12 +610,12 @@ final class App {
             Track t;
             if (known != null) {                                     // the file was replaced: new analysis, the sound that the engine held is the old one
                 t = known;
-                if (!Lib.busy(t)) { Lib.release(t); Lib.analysed(t, buf); t.name = Track.nameOf(f, buf); t.buffer.id = buf.id; Lib.live.add(t); }
+                if (!Lib.busy(t)) { Lib.release(t); Lib.analysed(t, buf); t.name = Track.nameOf(f, buf); Lib.dirty(t); t.buffer.id = buf.id; Lib.live.add(t); }
                 else { EN.free(buf); t.stale = true; }               // it plays now: analysed again the next time it is loaded
                 libChanged.run();
             } else {
                 t = addTrack(Track.nameOf(f, buf), buf, buf.bpm > 0 ? 0 : buf.tagBpm());   // 12.5: no tempo found in the sound -> the BPM of the tag
-                t.file = f; Lib.stamp(t); Lib.live.add(t);
+                t.file = f; Lib.filed(t); Lib.live.add(t);
             }
             Lib.touch(t);
             Lib.add(into, List.of(t));

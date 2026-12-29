@@ -16,7 +16,7 @@ def settle(n, t=120):
     ok = j.wait(lambda: len(lib()["lib"]) >= n, t, 0.2); w(300); return ok
 def lists(): return {p["name"]: p["tracks"] for p in pl()["lists"]}
 def saved():
-    j("flush"); return json.load(open("/tmp/jt/cfg/library.json", encoding="utf-8"))
+    j("flush"); return json.load(open("/tmp/jt/cfg/collection.json", encoding="utf-8"))      # 15.3: the collection file (one line per track, still one JSON text)
 
 if PHASE == 1:
     shutil.rmtree(LOC, ignore_errors=True); os.makedirs(LOC + "set/deep")
@@ -123,8 +123,13 @@ if PHASE == 1:
     j("budget", mb=512)
 
     # ---- the file on disk
-    S = saved(); P = {p["name"]: [os.path.basename(x.replace("\\", "/")) for x in p["tracks"]] for p in S["playlists"]}
-    check("file: library.json holds every track with its analysis", len(S["tracks"]) == 10 and all(len(t["peaks"]) >= 500 and t["dur"] > 0 and t["size"] > 0 for t in S["tracks"]), "%d tracks" % len(S["tracks"]))
+    S = saved(); ID = {t["id"]: t["path"] for t in S["tracks"]}; P = {p["name"]: [os.path.basename(ID[x].replace("\\", "/")) for x in p["tracks"]] for p in S["playlists"]}
+    check("file: collection.json holds every track with its analysis", S["v"] == 2 and len(S["tracks"]) == 10 and len(ID) == 10 and all(t["wave"] >= 0 and t["dur"] > 0 and t["size"] > 0 for t in S["tracks"]), "%d tracks" % len(S["tracks"]))
+    # 15.3: the waveforms are in collection.wave: 16 bytes of head, then per track 8 bytes of id + 560 values of 16 bits
+    W = open("/tmp/jt/cfg/collection.wave", "rb").read(); import struct
+    def rec(t): o = 16 + t["wave"] * 1128; return struct.unpack(">q560H", W[o:o + 1128])
+    check("file: collection.wave holds the waveform of every track under the id of the track", W[:8] == b"MRDWAVE1" and len({t["wave"] for t in S["tracks"]}) == 10 and all(rec(t)[0] == t["id"] and max(rec(t)[1:]) > 50 for t in S["tracks"]), str(len(W)))
+    check("file: no library.json of the old kind is written", not os.path.exists("/tmp/jt/cfg/library.json"), "")
     check("file: … and both playlists in their order", list(P) == ["Разогрев", "Пик"] and len(P["Разогрев"]) == len(lists()["Разогрев"]) and len(P["Пик"]) == len(lists()["Пик"]), str(P))
     pl(list=2)                                                          # the shown list is remembered too
     json.dump({"lib": [(t["name"], round(t["bpm"], 2), round(t["dur"], 3), t["peaks"], round(t["cue"], 4)) for t in lib()["lib"]], "lists": lists(), "analysed": eng()["analysed"]}, open("/tmp/jt/j7.json", "w"))

@@ -1168,10 +1168,10 @@ final class Rig extends JComponent {
         text(g, line, 147, 70, FM(7), C(0xdfe6ff), -1);
         badge(g, "A.CUE", 147, 76, 30, true, 0xff4a3a, 0x3a1010); badge(g, "MEMORY", 147, 83, 30, !d.mem.isEmpty(), 0xff4a3a, 0x3a1010); badge(g, "LOOP", 147, 90, 30, d.loopOn, 0xff4a3a, 0x3a1010);
         /* waveform (316 x 44 units, shown at half size) */
-        if (has && d.buffer.peaks.length > 0) {
+        if (has && d.peaks != null && d.peaks.length > 0) {
             AffineTransform tr = g.getTransform();
             g.translate(181, 75); g.scale(.5, .5);
-            float[] pk = d.buffer.peaks;
+            float[] pk = d.peaks;                                   // 15.3: the copy that the deck took from the waveform file
             final int N = 100;
             double fpos = d.pos / dur, mx = 0.05;
             for (float v : pk) if (v > mx) mx = v;
