@@ -1,0 +1,19 @@
+* text=auto
+
+# scripts and sources always with LF (they are run on Linux, also after a checkout on Windows)
+*.sh   text eol=lf
+*.py   text eol=lf
+*.rs   text eol=lf
+*.java text eol=lf
+*.toml text eol=lf
+*.md   text eol=lf
+
+# NSIS script: UTF-8 with BOM and CRLF, kept byte for byte
+installer/djm800.nsi -text
+
+*.dll binary
+*.dylib binary
+*.icns binary
+*.ico binary
+*.bmp binary
+*.png binary

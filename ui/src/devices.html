@@ -1,0 +1,96 @@
+    <div id="tab-devices" hidden>
+      <div class="note">Звук считает и выводит программа <b>DJM800.exe</b> (движок на Rust) — напрямую в драйвер, без браузера. Выберите режим и устройство, нажмите <b>Старт</b>, проверьте кнопкой <b>Тест</b>.</div>
+      <div class="devGrid" style="margin-top:10px">
+        <div class="devCard" style="grid-column:1/-1;border-color:#ff9a1f">
+          <h3>🎛 Звук — ASIO / WASAPI / DirectX / MME: драйвер, два стерео-выхода, задержка, входы → CH3 / CH4 / MIC</h3>
+          <div class="note" id="asioStatus">Поиск звуковых устройств…</div>
+
+          <div class="asioSec">РЕЖИМ И НАСТРОЙКИ ДРАЙВЕРА</div>
+          <div class="asioGrid">
+            <div><label>Аудио-режим</label><select id="asioApi"><option value="">—</option></select></div>
+            <div style="grid-column:span 2"><label>Устройство (стерео-выход 1)</label><select id="asioDevSel"><option value="">—</option></select></div>
+            <div><label>Частота дискретизации</label><select id="asioRate"><option value="0">Как у устройства</option><option value="44100">44 100 Гц</option><option value="48000">48 000 Гц</option><option value="88200">88 200 Гц</option><option value="96000">96 000 Гц</option><option value="176400">176 400 Гц</option><option value="192000">192 000 Гц</option></select></div>
+            <div><label>Буфер драйвера (сэмплы)</label><select id="asioBuf"><option value="0">Как в драйвере</option></select></div>
+            <div><label title="Только для второго устройства (другой выход или отдельный вход): запас между двумя звуковыми картами">Запас для 2-го устройства</label><select id="asioTarget"><option value="10">10 мс (минимум)</option><option value="20">20 мс</option><option value="30" selected>30 мс (надёжно)</option><option value="50">50 мс</option><option value="100">100 мс</option><option value="200">200 мс</option></select></div>
+          </div>
+          <div class="devRow" style="align-items:center">
+            <button class="sbtn" id="asioPanel">⚙ Панель ASIO-драйвера</button>
+            <button class="sbtn blue" id="asioRefresh">↻ Устройства</button>
+            <span class="note" id="asioDrvInfo"></span>
+          </div>
+
+          <div class="asioSec">ДВА СТЕРЕО-ВЫХОДА</div>
+          <div class="asioGrid">
+            <div style="grid-column:span 2"><label>Схема подключения</label><select id="asioMode">
+              <option value="mix">Микшер в программе: MASTER (колонки) + наушники CUE</option>
+              <option value="ext">Внешний микшер DJM-800: DECK A → CH1, DECK B → CH2</option>
+              <option value="booth">MASTER + MASTER (вторая зона / рекордер)</option>
+              <option value="custom">Свои настройки</option></select></div>
+            <div style="grid-column:span 2;align-self:end;padding-bottom:4px"><span class="note" id="asioModeNote"></span></div>
+          </div>
+          <div class="asioOut">
+            <div class="r1">
+              <b>СТЕРЕО-ВЫХОД 1</b>
+              <select id="asioSrc1" title="Что подаётся на выход 1"><option value="master">MASTER — общий микс</option><option value="cue">🎧 Наушники / CUE</option><option value="deckA">DECK A — линейный выход (до микшера)</option><option value="deckB">DECK B — линейный выход (до микшера)</option></select>
+              <span class="note" id="asioDev1Txt">устройство выбрано выше</span>
+              <select id="asioCh1" title="Каналы устройства"><option value="0,1">OUT 1/2</option></select>
+            </div>
+            <div class="r2">
+              <span class="cap">Уровень</span><input type="range" id="asioLvl1" min="0" max="100" value="100" title="Уровень выхода 1"><span class="lv" id="asioLvlV1">0 dB</span>
+              <span class="cap">Задержка</span><input type="range" id="asioDly1" min="0" max="1000" step="1" value="0" title="Ручная задержка выхода 1, 0–1000 мс"><input type="number" id="asioDlyN1" min="0" max="1000" step="1" value="0" title="Задержка выхода 1, мс"><span class="cap">мс</span>
+              <div class="vu" title="Сигнал, уходящий в драйвер"><i id="asioPk1"></i></div>
+              <button class="sbtn" id="asioTest1">🔔 Тест</button>
+            </div>
+          </div>
+          <div class="asioOut">
+            <div class="r1">
+              <b>СТЕРЕО-ВЫХОД 2</b>
+              <select id="asioSrc2" title="Что подаётся на выход 2"><option value="">— выключен —</option><option value="master">MASTER — общий микс</option><option value="cue">🎧 Наушники / CUE</option><option value="deckA">DECK A — линейный выход (до микшера)</option><option value="deckB">DECK B — линейный выход (до микшера)</option></select>
+              <select id="asioDev2" title="Устройство выхода 2"><option value="">— то же устройство, что у выхода 1 —</option></select>
+              <select id="asioCh2" title="Каналы устройства"><option value="2,3">OUT 3/4</option></select>
+            </div>
+            <div class="r2">
+              <span class="cap">Уровень</span><input type="range" id="asioLvl2" min="0" max="100" value="100" title="Уровень выхода 2"><span class="lv" id="asioLvlV2">0 dB</span>
+              <span class="cap">Задержка</span><input type="range" id="asioDly2" min="0" max="1000" step="1" value="0" title="Ручная задержка выхода 2, 0–1000 мс"><input type="number" id="asioDlyN2" min="0" max="1000" step="1" value="0" title="Задержка выхода 2, мс"><span class="cap">мс</span>
+              <div class="vu" title="Сигнал, уходящий в драйвер"><i id="asioPk2"></i></div>
+              <button class="sbtn" id="asioTest2">🔔 Тест</button>
+            </div>
+          </div>
+
+          <div class="asioSec">ВХОДЫ → CH3 / CH4 / MIC МИКШЕРА</div>
+          <div class="asioOut">
+            <div class="r3">
+              <b>CH 3 ← ВХОД</b>
+              <select id="asioIn3" title="Какой вход подаётся на канал 3 экранного микшера"><option value="">— выключен —</option></select>
+              <div class="vu" title="Уровень на входе драйвера (до TRIM)"><i id="asioInPk3"></i></div>
+              <span class="note">проигрыватель / CD / линейный источник → канал 3</span>
+            </div>
+            <div class="r3">
+              <b>CH 4 ← ВХОД</b>
+              <select id="asioIn4" title="Какой вход подаётся на канал 4 экранного микшера"><option value="">— выключен —</option></select>
+              <div class="vu" title="Уровень на входе драйвера (до TRIM)"><i id="asioInPk4"></i></div>
+              <span class="note">второй источник → канал 4</span>
+            </div>
+            <div class="r3">
+              <b>MIC ← ВХОД</b>
+              <select id="asioInMic" title="Вход микрофона (MIC 1 на микшере)"><option value="">— выключен —</option></select>
+              <div class="vu" title="Уровень на входе драйвера (до ручки MIC LEVEL)"><i id="asioInPkMic"></i></div>
+              <span class="note">микрофон → MIC 1 (переключатель MIC на микшере: OFF / ON / TALK OVER)</span>
+            </div>
+            <div class="r3">
+              <span class="cap">Задержка</span>
+              <span class="note" id="asioInNote" style="grid-column:span 3">—</span>
+            </div>
+          </div>
+
+          <div class="devRow" style="align-items:center">
+            <button class="sbtn green" id="asioStart">▶ Старт</button>
+            <button class="sbtn red" id="asioStop">■ Стоп</button>
+            <button class="sbtn" id="asioReset" title="Вернуть настройки по умолчанию">⟲ Сброс настроек</button>
+            <button class="sbtn" id="asioDiagBtn" title="Собрать отчёт о состоянии звука и скопировать его">📋 Диагностика</button>
+            <label style="display:inline;margin:0 0 0 8px"><input type="checkbox" id="asioAuto" checked> запускать вывод при старте программы</label>
+          </div>
+          <div class="devList" id="asioStats" style="white-space:pre-wrap">—</div>
+          <textarea id="asioDiag" readonly style="display:none;width:100%;height:150px;margin-top:8px;background:#000;color:#9fe8b0;border:1px solid #222;border-radius:5px;font:11px/1.4 'Courier New',monospace"></textarea>
+          <p class="note" id="asioNote">Деки, микшер, эквалайзеры, эффекты и запись считаются в программе на Rust прямо в потоке звукового драйвера; это окно — только панель управления. Настройки сохраняются автоматически.</p>
+        </div>

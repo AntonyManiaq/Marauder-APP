@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>DJM800 Remote</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#060607;color:#eee;font:14px/1.35 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#bar{position:fixed;left:0;right:0;top:0;height:44px;display:flex;align-items:center;gap:6px;padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));
+  background:#0e0e10;border-bottom:1px solid #232326;z-index:5}
+#bar button{height:32px;min-width:44px;padding:0 10px;border-radius:6px;border:1px solid #2f2f33;background:#1a1a1d;color:#cfd2d8;font:600 12px/1 inherit;letter-spacing:.04em}
+#bar button.on{background:#2f7df6;border-color:#2f7df6;color:#fff}
+#bar button.b.on{background:#ff6a1f;border-color:#ff6a1f}
+#bar button.m.on{background:#3a3a40;border-color:#6a6a72;color:#fff}
+#bar .sp{flex:1}
+#st{font-size:11px;color:#8b8f97;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#st.ok{color:#6be07a}#st.bad{color:#ffb347}
+#stage{position:fixed;left:0;right:0;top:44px;bottom:0;display:flex;align-items:center;justify-content:center;gap:0;touch-action:none}
+#stage.col{flex-direction:column}
+#stage canvas{display:block;touch-action:none;background:#0b0b0c}
+#lib,#login{position:fixed;left:0;right:0;top:44px;bottom:0;background:#0b0b0c;z-index:4;display:none;flex-direction:column}
+#lib.show,#login.show{display:flex}
+#lib input{margin:8px;height:38px;border-radius:6px;border:1px solid #2f2f33;background:#141416;color:#eee;padding:0 10px;font-size:15px;-webkit-user-select:text;user-select:text}
+#list{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 8px 16px}
+.tr{display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #1c1c1f}
+.tr .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .i{color:#8b8f97;font-size:11px;white-space:nowrap}
+.tr button{width:46px;height:36px;border-radius:6px;border:1px solid #2f2f33;background:#1a1a1d;color:#fff;font-weight:700}
+.tr button.a.on{background:#2f7df6;border-color:#2f7df6}.tr button.b.on{background:#ff6a1f;border-color:#ff6a1f}
+.empty{color:#8b8f97;padding:24px 8px;text-align:center}
+.empty button{margin-top:12px;height:38px;padding:0 16px;border-radius:6px;border:1px solid #2f2f33;background:#1a1a1d;color:#fff}
+#login{align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;top:0;z-index:6}
+#login h1{font-size:18px;margin:0;letter-spacing:.06em}
+#login p{margin:0;color:#8b8f97;max-width:340px}
+#pin{width:200px;height:52px;border-radius:8px;border:1px solid #3a3a40;background:#141416;color:#fff;font:700 26px/1 ui-monospace,Menlo,Consolas,monospace;text-align:center;letter-spacing:.2em;
+  -webkit-user-select:text;user-select:text}
+#go{width:200px;height:46px;border-radius:8px;border:0;background:#2f7df6;color:#fff;font:700 15px/1 inherit}
+#msg{color:#ffb347;min-height:1.4em}
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="tA" class="a">A</button><button id="tM" class="m">MIX</button><button id="tB" class="b">B</button>
+  <button id="tN" title="сколько секций на экране">▦</button>
+  <span id="st">…</span><span class="sp"></span>
+  <button id="tL">LIB</button><button id="tF" title="на весь экран">⛶</button>
+</div>
+<div id="stage"></div>
+<div id="lib"><input id="q" placeholder="Поиск трека" autocomplete="off" autocapitalize="off" spellcheck="false"><div id="list"></div></div>
+<div id="login" class="show">
+  <h1>DJM800 REMOTE</h1>
+  <p id="who">Введите PIN — он показан в программе на компьютере: вкладка «Remote / Net MIDI».</p>
+  <input id="pin" inputmode="numeric" autocomplete="off" maxlength="16" placeholder="PIN">
+  <button id="go">Подключить</button>
+  <div id="msg"></div>
+</div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let FW=560,FH=656,GAP=12;
+let ws=null,authed=false,retry=0,timer=0,hi=null,label='DJM800';
+let pin=(location.hash.match(/pin=([0-9A-Za-z]+)/)||[])[1]||'';
+try{ if(!pin)pin=localStorage.getItem('djm800pin')||''; }catch(e){}
+let want=+((()=>{try{return localStorage.getItem('djm800n')}catch(e){return 0}})()||0);      // 0 = as many faces as fit
+let first=0,shown=[],scale=1,lib={l:[],a:-1,b:-1},libOpen=false;
+const cv=[0,1,2].map(i=>{ const c=document.createElement('canvas'); c.dataset.f=i; return c; });
+const cx=cv.map(c=>c.getContext('2d'));
+let chain=Promise.resolve(), stats={frames:0,bytes:0,rtt:0};
+
+function status(t,cls){ const s=$('st'); s.textContent=t; s.className=cls||''; }
+function send(o){ if(ws&&ws.readyState===1&&authed)ws.send(JSON.stringify(o)); }
+
+/* ---------------- layout: how many faces fit, which ones are shown */
+function fit(n,vert){ const W=innerWidth,H=innerHeight-44; return vert?Math.min(W/FW,H/(n*FH+(n-1)*GAP)):Math.min(W/(n*FW+(n-1)*GAP),H/FH); }
+function layout(){
+  let n=want,vert=false;
+  if(!n){ // the whole console on a tablet or a computer; a phone gets pages, so that the controls stay finger-sized
+    const tablet=Math.min(innerWidth,innerHeight)>=600;
+    if(tablet&&fit(3,false)>=0.58)n=3; else if(Math.max(fit(2,false),fit(2,true))>=0.7){ n=2; vert=fit(2,true)>fit(2,false); } else n=1; }
+  else if(n===2&&fit(2,true)>fit(2,false))vert=true;
+  if(n===3)first=0; else first=Math.min(first,3-n);
+  shown=[]; for(let i=0;i<n;i++)shown.push(first+i);
+  const s=fit(n,vert), dpr=Math.min(window.devicePixelRatio||1,2.5);
+  const sc=Math.max(0.3,Math.min(2,Math.round(s*dpr*20)/20));
+  const st=$('stage'); st.className=vert?'col':''; st.style.gap=Math.round(GAP*s)+'px';
+  for(let i=0;i<3;i++){
+    const c=cv[i], on=shown.includes(i);
+    if(on){ const w=Math.ceil(FW*sc),h=Math.ceil(FH*sc); if(c.width!==w||c.height!==h){ c.width=w; c.height=h; }
+      c.style.width=Math.floor(FW*s)+'px'; c.style.height=Math.floor(FH*s)+'px'; if(c.parentNode!==st)st.appendChild(c); }
+    else if(c.parentNode)c.parentNode.removeChild(c);
+  }
+  shown.forEach(i=>st.appendChild(cv[i]));
+  scale=sc;
+  $('tA').classList.toggle('on',shown.includes(0)); $('tM').classList.toggle('on',shown.includes(1)); $('tB').classList.toggle('on',shown.includes(2));
+  $('tN').textContent=want?String(want):'▦';
+  let mask=0; shown.forEach(i=>mask|=1<<i);
+  if(libOpen)mask=0;
+  const key=sc+'/'+mask;
+  if(key!==layout.sent||layout.force){ layout.sent=key; layout.force=false; send({v:{sc:sc,mask:mask}}); }
+}
+function show(face){ if(libOpen)toggleLib(false); const n=shown.length||1;
+  if(n===1)first=face; else if(n===2&&face!==1)first=face===0?0:1;          // with two faces the mixer is on both pages
+  layout(); }
+$('tA').onclick=()=>show(0); $('tM').onclick=()=>show(1); $('tB').onclick=()=>show(2);
+$('tN').onclick=()=>{ want=(want+1)%4; try{localStorage.setItem('djm800n',want)}catch(e){} layout(); };
+$('tF').onclick=()=>{ const d=document; if(d.fullscreenElement)d.exitFullscreen(); else if(d.documentElement.requestFullscreen)d.documentElement.requestFullscreen().catch(()=>{}); };
+addEventListener('resize',()=>{ clearTimeout(layout.t); layout.t=setTimeout(layout,120); });
+addEventListener('orientationchange',()=>setTimeout(layout,250));
+
+/* ---------------- pictures */
+function b64(s){ const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i); return u; }
+function decode(r){ const blob=new Blob([b64(r[6])],{type:r[5]==='j'?'image/jpeg':'image/png'});
+  if(window.createImageBitmap)return createImageBitmap(blob);
+  return new Promise((ok,no)=>{ const im=new Image(), u=URL.createObjectURL(blob); im.onload=()=>{ URL.revokeObjectURL(u); ok(im); }; im.onerror=no; im.src=u; }); }
+function frame(m){
+  const jobs=m.r.map(decode);
+  chain=chain.then(()=>Promise.all(jobs)).then(ims=>{
+    m.r.forEach((r,k)=>{ const c=cv[r[0]]; if(c.width>=r[1]+r[3]&&c.height>=r[2]+r[4])cx[r[0]].drawImage(ims[k],r[1],r[2]); if(ims[k].close)ims[k].close(); });
+    stats.frames++; send({a:m.q});
+  }).catch(()=>{ send({a:m.q}); });
+}
+
+/* ---------------- touches: every finger holds its own control */
+const held=new Map(); let moveQ=new Map(), raf=0, lastTap={t:0,x:0,y:0,f:-1};
+function pos(e,c){ const r=c.getBoundingClientRect(); return [+((e.clientX-r.left)/r.width*FW).toFixed(1), +((e.clientY-r.top)/r.height*FH).toFixed(1)]; }
+function flushMoves(){ raf=0; moveQ.forEach((v,id)=>send({p:'m',i:id,f:v[0],x:v[1],y:v[2]})); moveQ.clear(); }
+cv.forEach((c,f)=>{
+  c.addEventListener('pointerdown',e=>{ e.preventDefault(); try{c.setPointerCapture(e.pointerId)}catch(x){}
+    const [x,y]=pos(e,c), id=e.pointerId&0x7fffffff, now=performance.now();
+    if(now-lastTap.t<320&&lastTap.f===f&&Math.hypot(x-lastTap.x,y-lastTap.y)<14){ send({dbl:1,f:f,x:x,y:y}); lastTap.t=0; }
+    else lastTap={t:now,x:x,y:y,f:f};
+    held.set(e.pointerId,f); send({p:'d',i:id,f:f,x:x,y:y}); });
+  c.addEventListener('pointermove',e=>{ if(!held.has(e.pointerId))return; e.preventDefault(); const [x,y]=pos(e,c);
+    moveQ.set(e.pointerId&0x7fffffff,[f,x,y]); if(!raf)raf=requestAnimationFrame(flushMoves); });
+  const up=kind=>e=>{ if(!held.has(e.pointerId))return; held.delete(e.pointerId); if(raf){ cancelAnimationFrame(raf); flushMoves(); }
+    const [x,y]=pos(e,c); send({p:kind,i:e.pointerId&0x7fffffff,f:f,x:x,y:y}); };
+  c.addEventListener('pointerup',up('u')); c.addEventListener('pointercancel',up('c')); c.addEventListener('lostpointercapture',up('c'));
+  c.addEventListener('wheel',e=>{ e.preventDefault(); const [x,y]=pos(e,c); send({wh:Math.sign(e.deltaY),f:f,x:x,y:y}); },{passive:false});
+  c.addEventListener('contextmenu',e=>e.preventDefault());
+});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+/* ---------------- library */
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function tm(s){ s=Math.round(s||0); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function renderLib(){
+  const q=$('q').value.trim().toLowerCase(), el=$('list');
+  if(!lib.l.length){ el.innerHTML='<div class="empty">Библиотека пуста. Добавьте треки в программе на компьютере («+ Треки»)<br><button id="demo">Загрузить демо-треки</button></div>';
+    $('demo').onclick=()=>send({lib:'demo'}); return; }
+  el.innerHTML=lib.l.map((t,i)=>q&&!t.n.toLowerCase().includes(q)?'':
+    '<div class="tr"><button class="a'+(lib.a===i?' on':'')+'" data-d="A" data-i="'+i+'">A</button><div class="n">'+esc(t.n)+'</div><div class="i">'+(t.bpm?t.bpm.toFixed(1)+' · ':'')+tm(t.d)+'</div><button class="b'+(lib.b===i?' on':'')+'" data-d="B" data-i="'+i+'">B</button></div>').join('');
+}
+$('list').addEventListener('click',e=>{ const b=e.target.closest('button[data-d]'); if(b)send({lib:'load',deck:b.dataset.d,i:+b.dataset.i}); });
+$('q').addEventListener('input',renderLib);
+function toggleLib(on){ libOpen=on===undefined?!libOpen:on; $('lib').classList.toggle('show',libOpen); $('tL').classList.toggle('on',libOpen); if(libOpen)renderLib(); layout(); }
+$('tL').onclick=()=>toggleLib();
+
+/* ---------------- connection */
+function login(text){ $('login').classList.add('show'); $('msg').textContent=text||''; $('pin').value=pin; }
+function connect(){
+  clearTimeout(timer);
+  if(!pin){ login(''); return; }
+  status('подключение…','');
+  let s;
+  try{ s=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'); }catch(e){ status('нет связи','bad'); timer=setTimeout(connect,2000); return; }
+  ws=s; authed=false;
+  s.onopen=()=>s.send(JSON.stringify({pin:pin}));
+  s.onmessage=e=>{ let m; try{ m=JSON.parse(e.data); }catch(x){ return; }
+    if(m.t==='f')frame(m);
+    else if(m.t==='auth'){
+      if(m.ok){ authed=true; retry=0; try{localStorage.setItem('djm800pin',pin)}catch(x){} $('login').classList.remove('show'); label=(m.name||'DJM800')+' · '+m.version; status(label,'ok'); document.title='DJM800 · '+(m.name||''); }
+      else{ s.onclose=null; s.close(); if(m.code==='pin'){ try{localStorage.removeItem('djm800pin')}catch(x){} pin=''; login(m.why); } else { login(m.why); timer=setTimeout(connect,m.code==='locked'?15000:4000); } } }
+    else if(m.t==='hi'){ hi=m; FW=m.fw; FH=m.fh; GAP=m.gap; layout.force=true; layout(); }
+    else if(m.t==='lib'){ lib=m; if(libOpen)renderLib(); }
+    else if(m.t==='pong'){ stats.rtt=Math.round(performance.now()-m.ping); if(authed)status(label+' · '+stats.rtt+' ms','ok'); }
+  };
+  s.onclose=()=>{ if(ws!==s)return; authed=false; held.clear(); status('нет связи — повтор…','bad'); retry=Math.min(retry+1,6); timer=setTimeout(connect,400*retry); };
+  s.onerror=()=>{};
+}
+$('go').onclick=()=>{ pin=$('pin').value.replace(/[^0-9A-Za-z]/g,''); if(pin.length<4){ $('msg').textContent='PIN — не короче 4 знаков'; return; } $('msg').textContent=''; connect(); };
+$('pin').addEventListener('keydown',e=>{ if(e.key==='Enter')$('go').click(); });
+setInterval(()=>{ if(authed)send({ping:performance.now()}); },3000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&(!ws||ws.readyState>1))connect(); else if(!document.hidden){ layout.force=true; layout(); } });
+window.__remote={stats:stats,get shown(){return shown},get scale(){return scale},get authed(){return authed},get lib(){return lib}};
+layout(); connect();
+</script>
+</body>
+</html>

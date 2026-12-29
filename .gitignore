@@ -1,0 +1,22 @@
+# build results
+/target/
+/java/out/
+/dist/
+
+# Python
+__pycache__/
+*.pyc
+
+# test stand-in for PortAudio (built by tests/run_all.sh)
+/tests/fakepa/*.so*
+
+# editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Android: the signing key is made by tools/build_android.sh at the first build - keep your own copy, do not publish it
+/android/debug.keystore
+/android/*.jks

@@ -1,0 +1,32 @@
+/* ---- network MIDI card (every platform) ---- */
+.netCard{background:#0d0d0e;border:1px solid #232326;border-radius:5px;padding:8px 10px;margin:0 0 8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px}
+.netCard input[type=number]{width:74px}
+.netCard b{color:#9fd3ff}
+#netMidiState{flex:1 1 260px;color:var(--muted)}
+#netMidiState.on{color:#8fe08f}
+#netMidiState.err{color:#ff8f8f}
+/* ---- phone / tablet mode: one, two or three faces fill the screen, everything else lives in a sheet ---- */
+#phBar{display:none}
+body.phone{overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+body.phone .topbar,body.phone .hint{display:none}
+body.phone #phBar{display:flex;position:fixed;left:0;right:0;top:0;height:44px;z-index:50;gap:6px;align-items:center;padding:0 6px;background:linear-gradient(#1a1a1c,#0d0d0e);border-bottom:1px solid #2a2a2c;box-sizing:border-box;user-select:none;-webkit-user-select:none}
+#phBar button{height:34px;min-width:46px;padding:0 10px;border-radius:6px;border:1px solid #3a3a3e;background:#1c1c1f;color:#d8d8dc;font:700 13px/1 Arial,sans-serif;touch-action:manipulation}
+#phBar button.on{background:#0b4d8c;border-color:#2f8fe6;color:#fff}
+#phBar button.rec.on{background:#8c0b0b;border-color:#e62f2f}
+#phBar .sp{flex:1}
+#phBar #phState{font:600 11px/1.2 Arial,sans-serif;color:#8a8a90;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+#phBar #phState.run{color:#8fe08f}
+body.phone #rigWrap{position:fixed;left:0;right:0;top:44px;bottom:0;margin:0;height:auto!important}
+body.phone #rig{flex-wrap:nowrap;gap:12px}
+body.phone #rig.col{flex-direction:column}
+body.phone #rig .unit.phHide{display:none}
+body.phone #rig.narrow #unitM{order:0;margin:0}
+body.phone .bottom{display:none;position:fixed;left:0;right:0;top:44px;bottom:0;z-index:40;overflow:auto;background:#0a0a0b;grid-template-columns:1fr;padding:8px;-webkit-overflow-scrolling:touch}
+body.phone.sheet .bottom{display:grid}
+body.phone .bottom .sbtn,body.phone .bottom select,body.phone .bottom input[type=text],body.phone .bottom input[type=number]{min-height:36px;font-size:14px}
+body.phone .bottom .tab{min-height:38px}
+#phTools{display:none}
+body.phone #phTools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+body.android #recDirBtn{display:none}
+/* 12.5: names now carry the artist - let them take two lines on a phone instead of being cut */
+body.phone .libItem .name{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}

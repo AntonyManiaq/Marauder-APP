@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DJM-800 + 2× CDJ-1000MK3 — DJ App v10 (ASIO in/out / DirectX / MME • MIDI + Keyboard Map)</title>
+<style>
+:root{--silk:#d6d6d6;--amber:#ff9a1f;--blue:#2f7df6;--red:#ff2a2a;--green:#35e04a;--line:#2b2b2e;--muted:#8b8f97}
+*{box-sizing:border-box}
+html,body{margin:0;background:#060607;color:#ddd;font-family:Arial,Helvetica,sans-serif}
+button,select,input{font-family:inherit}
+
+/* ---------- top bar ---------- */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;background:linear-gradient(#1a1a1c,#0d0d0e);border-bottom:1px solid #2a2a2c}
+.brand{font:italic 900 20px Arial;letter-spacing:-.5px;color:#e8e8e8}
+.brand small{font:normal 700 10px Arial;letter-spacing:1.5px;color:var(--muted);margin-left:10px}
+.pill{font-size:11px;color:var(--muted);border:1px solid #2c2c2f;border-radius:20px;padding:4px 10px;background:#0b0b0c}
+.pill b{color:#fff}
+.sbtn{background:#1b1b1e;color:#eee;border:1px solid #3a3a3e;border-radius:6px;padding:7px 11px;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+.sbtn:hover{background:#26262a}
+.sbtn.blue{background:#123a7a;border-color:#2f7df6}.sbtn.green{background:#0f4a22;border-color:#2fb344}.sbtn.red{background:#5a1010;border-color:#ff4a4a}
+.sbtn.on{background:#ff9a1f;color:#000;border-color:#ffc37a}
+#recBtn{background:#3a0b0b;border-color:#ff2a2a;color:#ff8a8a}
+#recBtn.on{background:#ff2a2a;color:#fff;animation:blink 1s steps(2) infinite}
+#errBox{display:none;margin:8px 14px;padding:10px;border:1px solid #ff4a4a;background:#3a0b0b;color:#ffb4b4;border-radius:6px;font-size:13px}
+.hint{font-size:11px;color:var(--muted);padding:6px 14px}
+
+/* ---------- rig ---------- */
+#rigWrap{position:relative;overflow:hidden;margin:6px 8px}
+#rig{position:absolute;left:0;top:0;display:flex;gap:12px;width:1704px;transform-origin:0 0;align-items:flex-start}
+#rig.narrow{flex-wrap:wrap;width:1132px}
+#rig.narrow #unitM{order:3;margin:0 auto}
+.unit{width:560px;flex:none}
+.face{position:relative;width:560px;height:656px;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+.face::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(90deg,rgba(255,255,255,.014) 0 1px,transparent 1px 3px)}
+.djm{background:linear-gradient(180deg,#1c1c1d,#131314 30%,#0f0f10);border-radius:5px;border:1px solid #3a3a3c;box-shadow:inset 0 0 0 2px #070707,inset 0 2px 0 3px rgba(255,255,255,.04)}
+.cdj{background:linear-gradient(180deg,#262628,#1b1b1d 35%,#151516);border-radius:30px 30px 16px 16px;border:1px solid #444447;box-shadow:inset 0 0 0 2px #0b0b0b,inset 0 2px 0 3px rgba(255,255,255,.05)}
+
+.lb{position:absolute;transform:translate(-50%,-50%);font-size:6.5px;font-weight:700;color:var(--silk);white-space:nowrap;letter-spacing:.3px;text-align:center;line-height:1.15;pointer-events:none;text-transform:uppercase}
+.lb.s4{font-size:4.8px}.lb.s5{font-size:5.6px}.lb.s8{font-size:8px}.lb.s9{font-size:9px}
+.lb.l{transform:translate(0,-50%);text-align:left}.lb.r{transform:translate(-100%,-50%);text-align:right}
+.lb.boxed{border:1px solid var(--silk);padding:1px 3px;border-radius:1px}
+.lb.dim{color:#777}
+.lb.logo{font:italic 900 30px Arial;letter-spacing:-1.2px;color:#cfcfd2;text-transform:none;text-shadow:0 1px 0 #000}
+.lb.model{font-size:6px;letter-spacing:.8px}.lb.model b{font-size:13px;letter-spacing:.6px;margin-left:4px;font-weight:700}
+.lb.num{font:italic 900 17px Arial;color:#e4e4e4}
+.lb.mp3{font:italic 900 12px Arial;color:#ddd;text-transform:none}
+.vline{position:absolute;width:1px;background:#3b3b3d}
+.hline{position:absolute;height:1px;background:#3b3b3d}
+.frame{position:absolute;border:1px solid #9a9a9a;border-radius:3px;pointer-events:none}
+.plate{position:absolute;background:linear-gradient(#1f1f20,#18181a);border:1px solid #303033;border-radius:2px}
+.screw{position:absolute;width:7px;height:7px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#888,#222);box-shadow:0 0 0 1px #000}
+
+/* ---------- knobs ---------- */
+.knob{position:absolute;width:var(--d);height:var(--d);margin:calc(var(--d)/-2) 0 0 calc(var(--d)/-2);border-radius:50%;cursor:grab;touch-action:none}
+.knob:active{cursor:grabbing}
+.knob::before{content:"";position:absolute;inset:-5px;border-radius:50%;background:repeating-conic-gradient(from -136.5deg,#c8c8c8 0 3deg,transparent 3deg 27deg);
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px)),conic-gradient(from -139deg,#000 0 278deg,transparent 278deg);-webkit-mask-composite:source-in;
+  mask:radial-gradient(closest-side,transparent calc(100% - 3px),#000 calc(100% - 2.5px)),conic-gradient(from -139deg,#000 0 278deg,transparent 278deg);mask-composite:intersect}
+.knob .cap{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 50% 30%,#4c4c4f,#1d1d1f 62%,#0b0b0c);box-shadow:0 2px 4px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.18)}
+.knob .cap::after{content:"";position:absolute;left:50%;top:1.5px;width:2px;height:42%;margin-left:-1px;background:#fff;border-radius:1px}
+.knob.k-eq .cap{background:radial-gradient(circle,#19191a 0 50%,#060606 51% 57%,#d2d2d4 59%,#f4f4f4 68%,#8c8c8e 100%)}
+.knob.k-eq .cap::after{top:1px;height:46%;background:#fff;box-shadow:0 0 0 .5px #000}
+.knob.k-blk .cap{background:radial-gradient(circle at 50% 30%,#3a3a3c,#111 65%,#000)}
+.knob.k-sel::before{display:none}
+.knob.k-sel .cap{background:radial-gradient(circle at 50% 30%,#55555a,#19191b 62%,#050505)}
+.knob.k-sel .cap::after{width:3px;margin-left:-1.5px;height:50%;background:#fff}
+.learn{outline:2px dashed #ff9a1f!important;outline-offset:3px}
+body.learning .mapped{outline:1px solid #2f7df6;outline-offset:2px}
+body.learning .face .knob,body.learning .face .sl,body.learning .face .bt,body.learning .face .sw,body.learning .face .jog,body.learning .face .dir{cursor:crosshair}
+.midiBar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:12px}
+.midiBar input[type=text],.midiBar input[type=number],.midiT select{background:#000;color:#fff;border:1px solid #333;border-radius:4px;padding:4px 5px;font-size:11px}
+.midiBar input[type=text]{flex:1;min-width:150px;padding:7px}.midiBar input[type=number]{width:70px}
+.midiMon{font:12px Consolas,monospace;color:#9fe0a8;background:#000;border:1px solid #222;border-radius:4px;padding:6px 8px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.midiScroll{max-height:470px;overflow:auto;border:1px solid #222;border-radius:5px;margin-top:8px}
+.midiT th{position:sticky;top:0;background:#141416;z-index:1}
+.midiT tr.grp td{background:#1a1408;color:#ff9a1f;font-weight:900;letter-spacing:1px}
+.midiT tr.wait td{background:#2a1c06}
+.midiT tr.hit td:first-child{box-shadow:inset 4px 0 0 #35e04a}
+.midiT td small{color:#5f636b;margin-left:7px}.midiT .none{color:#555}
+.midiT .sbtn{padding:3px 8px;font-size:11px;margin-right:4px}
+.midiT .mAct{white-space:nowrap;width:1%}
+.panel .midiT select{width:auto;max-width:250px;padding:3px 5px;font-size:11px;border-radius:4px;border-color:#333}
+.mm.kb b{color:#8fd0ff}.mm{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0}.mm b{color:#fff;min-width:142px}.mm label{color:#aaa;white-space:nowrap}
+.libItem.sel{border-color:#ff9a1f;background:#1d1608}.libItem .info{cursor:pointer}
+
+/* ---------- sliders ---------- */
+.sl{position:absolute;touch-action:none;cursor:pointer}
+.sl .slot{position:absolute;background:#000;border-radius:2px;box-shadow:0 0 0 1px #343436}
+.sl.v .slot{left:50%;width:5px;margin-left:-2.5px;top:5px;bottom:5px}
+.sl.h .slot{top:50%;height:5px;margin-top:-2.5px;left:5px;right:5px}
+.sl .cap2{position:absolute;border-radius:2px;box-shadow:0 3px 5px rgba(0,0,0,.9)}
+.sl.chf .cap2{left:50%;margin-left:-16px;width:32px;height:18px;background:linear-gradient(180deg,#444,#161616 38%,#fafafa 43%,#fafafa 57%,#161616 62%,#3a3a3a)}
+.sl.chf::before,.sl.chf::after{content:"";position:absolute;top:13px;bottom:13px;width:7px;background:repeating-linear-gradient(180deg,#9a9a9a 0 1px,transparent 1px 10.7px)}
+.sl.chf::before{left:3px}.sl.chf::after{right:3px}
+.sl.xf .cap2{top:50%;margin-top:-18px;width:15px;height:36px;background:linear-gradient(90deg,#444,#161616 36%,#fafafa 43%,#fafafa 57%,#161616 64%,#3a3a3a)}
+.sl.tempo{background:linear-gradient(90deg,#0c0c0c,#1b1b1d 50%,#0c0c0c);border:1px solid #3a3a3c;border-radius:3px}
+.sl.tempo .slot{width:4px;margin-left:-2px}
+.sl.tempo::before{content:"";position:absolute;left:5px;right:5px;top:14px;bottom:14px;background:repeating-linear-gradient(180deg,#555 0 1px,transparent 1px 6.2px);opacity:.8}
+.sl.tempo .cap2{left:50%;margin-left:-15px;width:30px;height:28px;background:linear-gradient(180deg,#8f9296,#f2f3f5 14%,#b9bcc0 30%,#f5f5f5 45%,#1b1b1b 48%,#1b1b1b 52%,#e7e8ea 56%,#9a9da1 75%,#e9eaec 90%,#6d7074)}
+
+/* ---------- switches / buttons ---------- */
+.sw{position:absolute;transform:translate(-50%,-50%);height:10px;background:#040404;border:1px solid #555;border-radius:2px;cursor:pointer}
+.sw i{position:absolute;top:1px;width:10px;height:6px;background:linear-gradient(#f4f4f4,#8b8b8b);border-radius:1px;transition:left .08s}
+.bt{position:absolute;transform:translate(-50%,-50%);cursor:pointer;display:flex;align-items:center;justify-content:center;font-weight:700;touch-action:none}
+.bt:active{filter:brightness(1.35)}
+.bt.cue{width:44px;height:17px;border-radius:2px;font-size:7px;color:#3a1c00;background:linear-gradient(#b8651b,#8a4610);box-shadow:0 0 0 1px #000,inset 0 1px 0 rgba(255,255,255,.25)}
+.bt.cue.on{background:linear-gradient(#ffc163,#ff8a17);color:#2a1200;box-shadow:0 0 0 1px #000,0 0 9px #ff8a17}
+.bt.cfx{width:30px;height:15px;border-radius:2px;font-size:4.6px;color:#bcd4ff;letter-spacing:.2px;background:linear-gradient(#1d3f8a,#122a61);box-shadow:0 0 0 1px #000,inset 0 1px 0 rgba(255,255,255,.2)}
+.bt.cfx.on{background:linear-gradient(#7fb4ff,#2f7df6);color:#fff;box-shadow:0 0 0 1px #000,0 0 9px #2f7df6;animation:blink 1s steps(2) infinite}
+.bt.fs{width:13px;height:13px;border-radius:50%;font-size:6.5px;color:#3a1c00;background:radial-gradient(circle at 40% 30%,#c9792c,#7a3d0c);box-shadow:0 0 0 1px #000}
+.bt.fs.on{background:radial-gradient(circle at 40% 30%,#ffd08a,#ff8a17);box-shadow:0 0 0 1px #000,0 0 7px #ff8a17}
+.bt.rb{width:var(--d,14px);height:var(--d,14px);border-radius:50%;font-size:6px;color:#ddd;background:radial-gradient(circle at 40% 30%,#4a4a4d,#141415 70%);box-shadow:0 0 0 1px #000,0 0 0 2px #333,0 2px 3px #000}
+.bt.rb .led{width:38%;height:38%;border-radius:50%;background:#3a0c0c}
+.bt.rb.on .led{background:#ff3b2a;box-shadow:0 0 6px #ff3b2a}
+.bt.rb.g .led{background:#0c3a12}.bt.rb.g.on .led{background:#42ff5a;box-shadow:0 0 6px #42ff5a}
+.bt.rb.o .led{background:#3a2208}.bt.rb.o.on .led{background:#ff9a1f;box-shadow:0 0 7px #ff9a1f}
+.bt.amb{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#ffdc9a,#ff9a1f 55%,#b55a05);box-shadow:0 0 0 1px #000,0 0 0 3px #2a2a2c,0 0 9px rgba(255,154,31,.55)}
+.bt.amb.off{background:radial-gradient(circle at 40% 30%,#c98a3a,#8a4e0a 60%,#4a2803);box-shadow:0 0 0 1px #000,0 0 0 3px #2a2a2c}
+.bt.amb.blink{animation:blink .5s steps(2) infinite}
+.bt.sv{width:26px;height:26px;border-radius:50%;font-size:7px;color:#333;background:radial-gradient(circle at 35% 28%,#fff,#bfc2c6 45%,#6a6d71);box-shadow:0 0 0 1px #000,0 2px 3px #000}
+.bt.big{width:58px;height:58px;border-radius:50%;font-size:9px;color:#444;background:radial-gradient(circle at 35% 28%,#fff,#c3c6ca 42%,#70737a);box-shadow:0 0 0 1px #111,0 0 0 6px var(--ring),0 0 0 7px #000,0 3px 6px #000}
+.bt.big.c{--ring:#7a2f0e}.bt.big.c.on{--ring:#ff6a1f;box-shadow:0 0 0 1px #111,0 0 0 6px var(--ring),0 0 0 7px #000,0 0 14px #ff6a1f}
+.bt.big.p{--ring:#12501d}.bt.big.p.on{--ring:#3be052;box-shadow:0 0 0 1px #111,0 0 0 6px var(--ring),0 0 0 7px #000,0 0 14px #3be052}
+.bt.big.blink{animation:blinkRing .8s steps(2) infinite}
+.bt.hot{width:28px;height:24px;border-radius:3px;font-size:10px;color:#5a5a5a;background:linear-gradient(#2b2b2d,#111);box-shadow:0 0 0 1px #000,0 0 0 2px #3a3a3c,inset 0 1px 0 rgba(255,255,255,.12)}
+.bt.hot.set{color:#b9ffc2;background:linear-gradient(#2c8a3a,#125a1e);box-shadow:0 0 0 1px #000,0 0 0 2px #3a3a3c,0 0 8px #2fd04a}
+.bt.hot.rec{color:#ffd2b0;background:linear-gradient(#d4581a,#8a2f08);box-shadow:0 0 0 1px #000,0 0 0 2px #3a3a3c,0 0 8px #ff6a1f}
+.bt.sq{width:28px;height:16px;border-radius:2px;font-size:5.5px;color:#ddd;background:linear-gradient(#333,#111);box-shadow:0 0 0 1px #000,0 0 0 2px #333}
+.bt.sq.on{box-shadow:0 0 0 1px #000,0 0 0 2px #ff3b2a,0 0 6px #ff3b2a}
+.bt.tap{width:30px;height:30px;border-radius:50%;font-size:7px;color:#cfe;background:radial-gradient(circle at 40% 30%,#3a3a3c,#0c0c0c 70%);box-shadow:0 0 0 1px #000,0 0 0 3px #1fae3a,0 0 8px rgba(47,208,74,.6)}
+.bt.fxon{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#d99a4a,#9a5a0a 60%,#4a2803);box-shadow:0 0 0 1px #000,0 0 0 3px #2c2c2e,0 2px 4px #000}
+.bt.fxon.on{background:radial-gradient(circle at 40% 30%,#fff0c9,#ffb01f 50%,#d06a00);animation:blink .6s steps(2) infinite;box-shadow:0 0 0 1px #000,0 0 0 3px #2c2c2e,0 0 16px #ffa01f}
+.bt.beat{width:22px;height:13px;border-radius:2px;font-size:7px;color:#ddd;background:linear-gradient(#333,#0f0f0f);box-shadow:0 0 0 1px #000,0 0 0 2px #2c2c2e}
+.led{display:block}
+.dot{position:absolute;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;background:#3a0c0c;box-shadow:0 0 0 1px #000}
+.dot.on{background:#ff3b2a;box-shadow:0 0 0 1px #000,0 0 6px #ff3b2a}
+.jack{position:absolute;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle,#000 0 28%,#6a6a6c 30% 42%,#1a1a1a 44% 70%,#555 72%);box-shadow:0 0 0 1px #000}
+@keyframes blink{50%{filter:brightness(.45)}}
+@keyframes blinkRing{50%{filter:brightness(.7)}}
+
+/* ---------- meters ---------- */
+.meter{position:absolute;width:6px;height:180px}
+.meter i{position:absolute;inset:0;background:linear-gradient(0deg,#27d43c 0 60%,#ffa51f 60% 80%,#ff2b2b 80%);-webkit-mask:repeating-linear-gradient(0deg,#000 0 9px,transparent 9px 12px);mask:repeating-linear-gradient(0deg,#000 0 9px,transparent 9px 12px)}
+.meter i.dim{opacity:.17}
+.meter i.lit{clip-path:inset(180px 0 0 0);filter:drop-shadow(0 0 2px rgba(255,255,255,.3))}
+
+/* ---------- DJM display ---------- */
+.fxd{position:absolute;left:468px;top:58px;width:86px;height:158px;background:linear-gradient(160deg,#0a0c12,#000 40%);border:1px solid #4a5a78;border-radius:4px;box-shadow:inset 0 0 12px rgba(60,110,220,.25),0 0 0 2px #000;padding:5px 5px;font-family:"Courier New",monospace;color:#fff;overflow:hidden}
+.fxd .fl{font:700 5px Arial;letter-spacing:.4px;color:#9fb6e6;border:1px solid #9fb6e6;border-radius:2px;display:inline-block;padding:0 3px;margin-bottom:2px}
+.fxd .fxname{font:700 13.5px "Courier New",monospace;letter-spacing:.5px;height:17px;white-space:nowrap;text-shadow:0 0 5px rgba(255,255,255,.7);margin-bottom:3px}
+.fxd .chs{display:flex;gap:2px;margin-bottom:2px}
+.fxd .chs b{flex:1;font:700 6.5px Arial;text-align:center;border:1px solid transparent;border-radius:1px;color:#fff;padding:1px 0}
+.fxd .chs b.on{border-color:#ff3b2a;color:#fff;box-shadow:0 0 4px #ff3b2a}
+.fxd .row{display:flex;align-items:baseline;justify-content:flex-end;gap:3px;height:19px}
+.fxd .row span{font:700 5px Arial;color:#ff4a3a;margin-right:auto}
+.fxd .row b{font:700 17px "Courier New",monospace;letter-spacing:.5px;text-shadow:0 0 5px rgba(255,255,255,.7)}
+.fxd .row i{font:700 5.5px Arial;font-style:normal;color:#ddd}
+.fxd .bb{display:flex;gap:2px;margin-top:5px}
+.fxd .bb u{flex:1;height:5px;background:#2a2a2a;text-decoration:none}
+.fxd .bb u.on{background:#ff3b2a;box-shadow:0 0 5px #ff3b2a}
+.fxd .bl{font:700 5px Arial;color:#bbb;text-align:center;margin-top:2px}
+
+/* ---------- CDJ ---------- */
+.dpanel{position:absolute;left:77px;top:23px;width:406px;height:192px;background:#4a4a4c;clip-path:polygon(0 0,100% 0,100% 64%,84% 100%,16% 100%,0 64%)}
+.dpanel::after{content:"";position:absolute;inset:1px;background:linear-gradient(180deg,#0e0e0f,#050505);clip-path:polygon(0 0,100% 0,100% 64%,84% 100%,16% 100%,0 64%)}
+.vfd{position:absolute;left:140px;top:36px;width:272px;height:64px;background:#000;border:1px solid #1c1c1e;border-radius:2px;padding:3px 6px;color:#f4f6ff;font-family:"Courier New",monospace;overflow:hidden;box-shadow:inset 0 0 10px rgba(120,150,255,.12)}
+.vfd .v1{display:flex;align-items:flex-end;gap:6px;height:25px}
+.vfd i{font:700 4.8px Arial;font-style:normal;letter-spacing:.3px;color:#cfd6ff;display:block}
+.vfd .vtk b{font:700 17px "Courier New",monospace;letter-spacing:-.5px}
+.vfd .vrem{font:700 5px Arial;color:#ff4a3a;border:1px solid #ff4a3a;padding:0 2px;margin-bottom:9px;visibility:hidden}
+.vfd .vrem.on{visibility:visible}
+.vfd .vtime{font:700 21px "Courier New",monospace;letter-spacing:-.5px;margin-left:auto;text-shadow:0 0 5px rgba(220,230,255,.6)}
+.vfd .vtime small{font-size:13px}
+.vfd .vtempo{text-align:right;min-width:62px}
+.vfd .vtempo b{font:700 14px "Courier New",monospace;letter-spacing:-.5px}
+.vfd .v2{font:700 7px "Courier New",monospace;height:10px;white-space:nowrap;overflow:hidden;letter-spacing:.5px;color:#dfe6ff}
+.vfd .v3{display:flex;align-items:center;gap:4px;height:22px}
+.vfd .bdg{display:flex;flex-direction:column;gap:1px;width:30px}
+.vfd .bdg i{color:#3a1010;border:1px solid #3a1010;text-align:center;font-size:4.5px}
+.vfd .bdg i.on{color:#ff4a3a;border-color:#ff4a3a}
+.vfd canvas{width:158px;height:22px;cursor:pointer}
+.vfd .vbpm{border:1px solid #e8ecff;padding:0 2px;text-align:right;line-height:1}
+.vfd .vbpm b{font:700 11px "Courier New",monospace;letter-spacing:-.5px}
+.vfd .vr{display:flex;flex-direction:column;gap:1px;align-items:center}
+.vfd .vr i{font-size:5px}
+.vfd .vr .rng{color:#000;background:#7ad06a;padding:0 2px}
+.vfd .vr .mt{color:#3a1010;border:1px solid #3a1010;padding:0 2px}
+.vfd .vr .mt.on{color:#ff4a3a;border-color:#ff4a3a}
+
+.jog{position:absolute;left:90px;top:150px;width:380px;height:380px;border-radius:50%;touch-action:none;cursor:grab;z-index:2}
+.jog:active{cursor:grabbing}
+.jogRing{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,#111 0 76%,#232325 80%,#1a1a1c 92%,#0c0c0d 100%);box-shadow:0 0 0 2px #050505,0 0 0 4px #2c2c2e,0 6px 18px rgba(0,0,0,.9)}
+.jogRing b{position:absolute;left:50%;top:50%;border-radius:50%}
+.jogRing b.d1{width:31px;height:31px;margin:-15.5px;background:radial-gradient(circle at 42% 36%,#060606,#19191b 62%,#303033 100%);box-shadow:inset 0 2px 4px #000,0 1px 0 rgba(255,255,255,.06)}
+.jogRing b.d2{width:6px;height:6px;margin:-3px;background:#050505;box-shadow:0 1px 0 rgba(255,255,255,.1)}
+.jogSilver{position:absolute;inset:36px;border-radius:50%;background:conic-gradient(from 30deg,#f4f4f6,#8a8c90 12%,#e9e9eb 25%,#77797d 38%,#f4f4f6 50%,#8a8c90 62%,#e9e9eb 75%,#77797d 88%,#f4f4f6);box-shadow:0 0 6px #000}
+.jogTop{position:absolute;inset:40px;border-radius:50%;background:conic-gradient(from 20deg,#1b1b1d,#3a3a3e 9%,#19191b 22%,#19191b 46%,#38383c 58%,#19191b 72%,#1b1b1d),#19191b;box-shadow:inset 0 0 30px #000}
+.jogTop::after{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-radial-gradient(circle,rgba(255,255,255,.035) 0 1px,transparent 1px 3px)}
+.jog canvas{position:absolute;left:50%;top:50%;width:148px;height:148px;margin:-74px;border-radius:50%;box-shadow:0 0 0 2px #050505,0 0 0 3px #2a2a2c}
+.dir{position:absolute;left:20px;top:242px;width:68px;height:30px;background:#2a2a2c;border-radius:3px;box-shadow:0 0 0 1px #000;cursor:pointer}
+.dir .lev{position:absolute;left:3px;top:3px;width:26px;height:24px;background:linear-gradient(#0a0a0a,#2b2b2d 45%,#050505);border-radius:2px;box-shadow:0 2px 3px #000;transition:top .1s}
+.dir.rev .lev{top:9px;height:18px}
+.dir span{position:absolute;left:34px;font:700 6.5px Arial;padding:1px 3px;border-radius:1px}
+.dir .fw{top:3px;color:#888}.dir .rv{top:16px;color:#5a1a1a;background:#2a0808}
+.dir:not(.rev) .fw{color:#eee}
+.dir.rev .rv{color:#fff;background:#ff2a2a;box-shadow:0 0 6px #ff2a2a}
+.pillbg{position:absolute;width:74px;height:40px;border-radius:20px;background:#39393c;transform:translate(-50%,-50%);box-shadow:inset 0 0 0 1px #111}
+.jm{position:absolute;left:472px;top:240px;width:70px;height:34px;background:#232325;border-radius:3px;box-shadow:0 0 0 1px #000}
+.jm span{position:absolute;left:4px;width:28px;font:700 6px Arial;text-align:center;padding:1.5px 0;border-radius:1px;color:#555;background:#111}
+.jm .vn{top:4px}.jm .cd{top:19px}
+.jm .vn.on{color:#fff;background:#2f7df6;box-shadow:0 0 6px #2f7df6}
+.jm .cd.on{color:#000;background:#eee}
+.slotbay{position:absolute;left:150px;top:604px;width:260px;height:52px;background:linear-gradient(#3a3a3d,#2a2a2c);border-radius:6px 6px 0 0;box-shadow:inset 0 0 0 1px #111}
+.slotbay::after{content:"";position:absolute;left:14px;right:14px;top:18px;height:22px;background:linear-gradient(#111,#000);border-radius:3px;box-shadow:inset 0 2px 5px #000,0 1px 0 rgba(255,255,255,.12)}
+
+/* ---------- utility strips ---------- */
+.util{margin-top:6px;background:#0d0d0e;border:1px solid #232326;border-radius:5px;padding:6px}
+.uRow{display:flex;gap:6px;align-items:center;font-size:12px}
+.uTag{font-weight:900;width:20px;height:20px;border-radius:3px;display:flex;align-items:center;justify-content:center;background:#2f7df6;color:#fff;flex:none}
+.uTag.B{background:#ff6a1f}
+.uTitle{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;font-weight:700}
+.util canvas{display:block;width:100%;height:46px;margin-top:6px;background:#000;border-radius:3px;cursor:pointer}
+.util input[type=number]{width:64px;background:#000;color:#fff;border:1px solid #333;border-radius:4px;padding:5px;font-size:12px}
+.util .sbtn{padding:5px 8px;font-size:11px}
+
+/* ---------- bottom ---------- */
+.bottom{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:10px;padding:8px}
+@media(max-width:900px){.bottom{grid-template-columns:1fr}}
+.panel{background:#0e0e10;border:1px solid #232326;border-radius:6px;padding:12px}
+.panel h2{margin:0 0 8px;font-size:13px;letter-spacing:1px;color:#fff}
+.panel h3{margin:0 0 8px;font-size:12px;color:#fff}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.tab{background:#161618;color:#aaa;border:1px solid #2a2a2d;border-radius:5px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer}
+.tab.on{background:#ff9a1f;color:#000;border-color:#ffc37a}
+.devGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.devCard{background:#131315;border:1px solid #26262a;border-radius:6px;padding:10px}
+.devCard label{display:block;font-size:11px;color:var(--muted);margin:8px 0 4px}
+.devCard select,.panel select{width:100%;background:#000;color:#fff;border:1px solid #3a3a3e;border-radius:5px;padding:8px;font-size:12px}
+.devRow{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.asioGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 10px}
+.asioSec{margin:12px 0 0;padding-top:9px;border-top:1px solid #26262a;font-size:10px;font-weight:700;letter-spacing:1.5px;color:#ff9a1f}
+.asioOut{margin-top:8px;padding:8px;background:#0b0b0d;border:1px solid #26262a;border-radius:5px}
+.asioOut .r1{display:grid;grid-template-columns:128px minmax(140px,1.2fr) minmax(140px,1.5fr) minmax(130px,1fr);gap:8px;align-items:center}
+.asioOut .r2{display:grid;grid-template-columns:128px minmax(80px,1fr) 46px 62px minmax(110px,1.5fr) 66px 18px 80px auto;gap:8px;align-items:center;margin-top:8px}
+.asioOut .r3{display:grid;grid-template-columns:128px minmax(190px,2fr) minmax(90px,1fr) minmax(0,1.6fr);gap:8px;align-items:center}
+.asioOut .r3+.r3{margin-top:8px}
+.asioOut b{font-size:11px;color:#fff;letter-spacing:.5px}
+.asioOut .cap{font-size:11px;color:var(--muted)}
+.asioOut input[type=range]{width:100%;accent-color:#ff9a1f}
+.asioOut input[type=number]{width:100%;background:#000;color:#fff;border:1px solid #3a3a3e;border-radius:5px;padding:6px 4px;font-size:12px}
+.asioOut .lv{font:11px "Courier New",monospace;color:#b9c2cf;text-align:right;white-space:nowrap}
+@media(max-width:900px){.asioOut .r1{grid-template-columns:1fr 1fr}.asioOut .r2{grid-template-columns:70px 1fr 60px}.asioOut .r3{grid-template-columns:1fr 1fr}}
+.devList{margin-top:8px;font-size:11px;color:#b9c2cf;background:#000;border:1px solid #222;border-radius:5px;padding:7px;max-height:110px;overflow:auto}
+.devList label{display:block;margin:2px 0;color:#b9c2cf}
+.vu{height:8px;background:#000;border:1px solid #222;border-radius:4px;overflow:hidden}.vu i{display:block;height:100%;width:0;background:linear-gradient(90deg,#27d43c,#ffa51f 75%,#ff2b2b)}
+.note{font-size:11px;color:var(--muted);line-height:1.5}
+.logbox{background:#000;border:1px solid #222;border-radius:5px;padding:8px;height:150px;overflow:auto;font:11px/1.45 "Courier New",monospace;color:#9fe8b0}
+.libItem{display:flex;gap:6px;align-items:center;padding:7px;border:1px solid #222;border-radius:5px;margin-bottom:5px;background:#131315}
+.libItem .info{flex:1;min-width:0}.libItem .name{font-size:12px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.libItem .meta{font-size:11px;color:var(--muted)}
+.drop{margin-top:8px;border:1px dashed #3a3a3e;border-radius:6px;padding:16px;text-align:center;font-size:12px;color:var(--muted)}
+.drop.over{border-color:#ff9a1f;color:#ff9a1f}
+table{width:100%;border-collapse:collapse;font-size:11px}td,th{border-bottom:1px solid #222;padding:5px 6px;text-align:left}th{color:var(--muted)}
+#searchLib{flex:1;min-width:120px;background:#000;color:#fff;border:1px solid #3a3a3e;padding:7px;border-radius:5px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">DJM-800 + 2× CDJ-1000MK3<small>DJ APP v10 • ASIO IN/OUT • DX / MME • MIDI + KEY MAP</small></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+    <span class="pill">AUDIO OUT: <b id="audioOutLabel">Default</b></span>
+    <span class="pill">MIDI IN: <b id="midiInLabel">OFF</b></span>
+    <button class="sbtn" id="demoTop">▶ DEMO: загрузить 2 трека</button>
+    <button class="sbtn blue" id="testBtn">🔊 TEST SOUND</button>
+    <button class="sbtn" id="learnBtn" title="Назначение MIDI-контроллера и клавиш клавиатуры: включите, щёлкните контрол на экране, затем подвигайте его на контроллере или нажмите клавишу">🎹 MIDI / ⌨ KEY LEARN: OFF</button>
+    <button class="sbtn" id="recBtn">● REC</button>
+  </div>
+</div>
+<div id="errBox"></div>
+<div class="hint">Ручки: тянуть мышью ↑↓ (Shift = точно), колесо, двойной клик = сброс. Jog: верх пластины = скретч (VINYL), край = pitch bend. HOT CUE: REC MODE → A/B/C запись, затем A/B/C = прыжок. Клавиши: Пробел/Enter = Play A/B, ←/→ = кроссфейдер, R = запись — и любые свои: вкладка «MIDI / Key Map».</div>
+
+<div id="rigWrap"><div id="rig">
+  <div class="unit" id="unitA"><div class="face cdj" id="cdjA"></div><div class="util" id="utilA"></div></div>
+  <div class="unit" id="unitM"><div class="face djm" id="djm"></div>
+    <div class="util"><div class="uRow"><span class="note" id="mixInfo" style="flex:1">CH1 = Deck A • CH2 = Deck B • CH3 / CH4 — сквозные входы аудиоинтерфейса: вкладка Devices → «ВХОДЫ → CH3 / CH4» (режим ASIO) → Старт</span></div></div>
+  </div>
+  <div class="unit" id="unitB"><div class="face cdj" id="cdjB"></div><div class="util" id="utilB"></div></div>
+</div></div>
+
+<div class="bottom">
+  <section class="panel">
+    <div class="tabs">
+      <button class="tab on" data-tab="lib">🎵 Library</button>
+      <button class="tab" data-tab="devices">🔌 Devices</button>
+      <button class="tab" data-tab="rec">⏺ Recordings</button>
+      <button class="tab" data-tab="midi">🎹 MIDI / ⌨ Key Map</button>
+      <button class="tab" data-tab="setup">📐 Setup</button>
+    </div>
+
+    <div id="tab-lib">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <label class="sbtn blue" style="margin:0">+ ADD MP3/WAV<input type="file" id="fileInput" accept="audio/*" multiple hidden></label>
+        <button class="sbtn" id="demoBtn">▶ Demo tracks (124 + 128 BPM)</button>
+        <input id="searchLib" placeholder="Search...">
+      </div>
+      <div class="drop" id="dropZone">Перетащите MP3/WAV сюда</div>
+      <div id="library" style="margin-top:10px;max-height:330px;overflow:auto"></div>
+    </div>
+
+    <div id="tab-devices" hidden>
+      <div class="note">1) <b>Разрешить доступ</b> (браузер покажет названия) → 2) <b>Обновить</b> → 3) выберите устройства → 4) <b>Test</b>. Выбор выхода и MIDI работает в Chrome/Edge.</div>
+      <div class="devGrid" style="margin-top:10px">
+        <div class="devCard" style="grid-column:1/-1;border-color:#ff9a1f">
+          <h3>🎛 Звук через Bridge — ASIO / DirectX / MME: режим, драйвер, два стерео-выхода, задержка, входы → CH3 / CH4</h3>
+          <div class="note" id="asioStatus">Bridge не подключён. Запустите <b>Start.bat</b> (или run_asio.bat) — приложение откроется на http://localhost:8800 и подключится само.</div>
+
+          <div class="asioSec">РЕЖИМ И НАСТРОЙКИ ДРАЙВЕРА</div>
+          <div class="asioGrid">
+            <div><label>Аудио-режим</label><select id="asioApi"><option value="ASIO">ASIO</option><option value="Windows DirectSound">DirectX (DirectSound)</option><option value="MME">MME</option></select></div>
+            <div style="grid-column:span 2"><label>Устройство (стерео-выход 1)</label><select id="asioDevSel"><option value="">— bridge не подключён —</option></select></div>
+            <div><label>Частота драйвера</label><select id="asioRate"><option value="0">Как у приложения</option><option value="44100">44 100 Гц</option><option value="48000">48 000 Гц</option><option value="88200">88 200 Гц</option><option value="96000">96 000 Гц</option><option value="176400">176 400 Гц</option><option value="192000">192 000 Гц</option></select></div>
+            <div><label>Буфер драйвера (сэмплы)</label><select id="asioBuf"><option value="0">Как в драйвере</option><option>64</option><option>128</option><option>256</option><option>512</option><option>1024</option><option>2048</option></select></div>
+            <div><label>Запас буфера bridge</label><select id="asioTarget"><option value="10">10 мс (минимум)</option><option value="20">20 мс</option><option value="30" selected>30 мс (надёжно)</option><option value="50">50 мс</option><option value="100">100 мс</option><option value="200">200 мс</option></select></div>
+            <div><label id="asioEngNow">Частота приложения</label><select id="asioEngRate"><option value="0">Авто (системная)</option><option value="44100">44 100 Гц</option><option value="48000">48 000 Гц</option><option value="88200">88 200 Гц</option><option value="96000">96 000 Гц</option></select></div>
+          </div>
+          <div class="devRow" style="align-items:center">
+            <button class="sbtn" id="asioPanel">⚙ Панель ASIO-драйвера</button>
+            <button class="sbtn blue" id="asioRefresh">↻ Устройства</button>
+            <button class="sbtn green" id="asioEngApply" style="display:none">↻ Перезапустить приложение с новой частотой</button>
+            <span class="note" id="asioDrvInfo"></span>
+          </div>
+
+          <div class="asioSec">ДВА СТЕРЕО-ВЫХОДА</div>
+          <div class="asioGrid">
+            <div style="grid-column:span 2"><label>Схема подключения</label><select id="asioMode">
+              <option value="mix">Микшер в программе: MASTER (колонки) + наушники CUE</option>
+              <option value="ext">Внешний микшер DJM-800: DECK A → CH1, DECK B → CH2</option>
+              <option value="booth">MASTER + MASTER (вторая зона / рекордер)</option>
+              <option value="custom">Свои настройки</option></select></div>
+            <div style="grid-column:span 2;align-self:end;padding-bottom:4px"><span class="note" id="asioModeNote"></span></div>
+          </div>
+          <div class="asioOut">
+            <div class="r1">
+              <b>СТЕРЕО-ВЫХОД 1</b>
+              <select id="asioSrc1" title="Что подаётся на выход 1"><option value="master">MASTER — общий микс</option><option value="cue">🎧 Наушники / CUE</option><option value="deckA">DECK A — линейный выход (до микшера)</option><option value="deckB">DECK B — линейный выход (до микшера)</option></select>
+              <span class="note" id="asioDev1Txt">устройство выбрано выше</span>
+              <select id="asioCh1" title="Каналы устройства"><option value="0,1">OUT 1/2</option></select>
+            </div>
+            <div class="r2">
+              <span class="cap">Уровень</span><input type="range" id="asioLvl1" min="0" max="100" value="100" title="Уровень выхода 1"><span class="lv" id="asioLvlV1">0 dB</span>
+              <span class="cap">Задержка</span><input type="range" id="asioDly1" min="0" max="1000" step="1" value="0" title="Ручная задержка выхода 1, 0–1000 мс"><input type="number" id="asioDlyN1" min="0" max="1000" step="1" value="0" title="Задержка выхода 1, мс"><span class="cap">мс</span>
+              <div class="vu" title="Сигнал, дошедший до драйвера"><i id="asioPk1"></i></div>
+              <button class="sbtn" id="asioTest1">🔔 Тест</button>
+            </div>
+          </div>
+          <div class="asioOut">
+            <div class="r1">
+              <b>СТЕРЕО-ВЫХОД 2</b>
+              <select id="asioSrc2" title="Что подаётся на выход 2"><option value="">— выключен —</option><option value="master">MASTER — общий микс</option><option value="cue">🎧 Наушники / CUE</option><option value="deckA">DECK A — линейный выход (до микшера)</option><option value="deckB">DECK B — линейный выход (до микшера)</option></select>
+              <select id="asioDev2" title="Устройство выхода 2"><option value="">— то же устройство, что у выхода 1 —</option></select>
+              <select id="asioCh2" title="Каналы устройства"><option value="2,3">OUT 3/4</option></select>
+            </div>
+            <div class="r2">
+              <span class="cap">Уровень</span><input type="range" id="asioLvl2" min="0" max="100" value="100" title="Уровень выхода 2"><span class="lv" id="asioLvlV2">0 dB</span>
+              <span class="cap">Задержка</span><input type="range" id="asioDly2" min="0" max="1000" step="1" value="0" title="Ручная задержка выхода 2, 0–1000 мс"><input type="number" id="asioDlyN2" min="0" max="1000" step="1" value="0" title="Задержка выхода 2, мс"><span class="cap">мс</span>
+              <div class="vu" title="Сигнал, дошедший до драйвера"><i id="asioPk2"></i></div>
+              <button class="sbtn" id="asioTest2">🔔 Тест</button>
+            </div>
+          </div>
+
+          <div class="asioSec">ВХОДЫ → CH3 / CH4 МИКШЕРА (СКВОЗНЫЕ КАНАЛЫ, РЕЖИМ ASIO)</div>
+          <div class="asioOut">
+            <div class="r3">
+              <b>CH 3 ← ВХОД</b>
+              <select id="asioIn3" title="Какой вход аудиоинтерфейса подаётся на канал 3 экранного микшера"><option value="">— выключен —</option></select>
+              <div class="vu" title="Уровень на входе драйвера (до TRIM)"><i id="asioInPk3"></i></div>
+              <span class="note">проигрыватель / CD / линейный источник → канал 3</span>
+            </div>
+            <div class="r3">
+              <b>CH 4 ← ВХОД</b>
+              <select id="asioIn4" title="Какой вход аудиоинтерфейса подаётся на канал 4 экранного микшера"><option value="">— выключен —</option></select>
+              <div class="vu" title="Уровень на входе драйвера (до TRIM)"><i id="asioInPk4"></i></div>
+              <span class="note">второй источник → канал 4</span>
+            </div>
+            <div class="r3">
+              <span class="cap">Буфер входов</span>
+              <select id="asioInBuf" title="Запас на неравномерность доставки звука от драйвера в браузер. Меньше — меньше задержка, но возможны щелчки"><option value="5">5 мс (минимум)</option><option value="10">10 мс</option><option value="20" selected>20 мс (по умолчанию)</option><option value="40">40 мс</option><option value="80">80 мс (максимальный запас)</option></select>
+              <span class="note" id="asioInNote" style="grid-column:span 2">Bridge не подключён.</span>
+            </div>
+          </div>
+
+          <div class="devRow" style="align-items:center">
+            <button class="sbtn" id="asioConnect">🔗 Подключить</button>
+            <button class="sbtn green" id="asioStart">▶ Старт</button>
+            <button class="sbtn red" id="asioStop">■ Стоп</button>
+            <button class="sbtn" id="asioReset" title="Вернуть настройки по умолчанию">⟲ Сброс настроек</button>
+            <button class="sbtn" id="asioDiagBtn" title="Собрать отчёт о состоянии звука и скопировать его">📋 Диагностика</button>
+            <label style="display:inline;margin:0 0 0 8px"><input type="checkbox" id="asioMute" checked> освободить звуковое устройство Windows и заглушить выход браузера</label>
+            <label style="display:inline;margin:0 0 0 8px"><input type="checkbox" id="asioAuto"> запускать вывод при старте программы</label>
+          </div>
+          <div class="devList" id="asioStats" style="white-space:pre-wrap">—</div>
+          <textarea id="asioDiag" readonly style="display:none;width:100%;height:150px;margin-top:8px;background:#000;color:#9fe8b0;border:1px solid #222;border-radius:5px;font:11px/1.4 'Courier New',monospace"></textarea>
+          <p class="note" id="asioNote">Браузер сам не умеет работать с ASIO, поэтому звук передаётся в маленькую локальную программу asio_bridge.py, а она выводит его через выбранный драйвер. Настройки сохраняются автоматически.</p>
+        </div>
+        <div class="devCard">
+          <h3>🔊 AUDIO OUTPUT — Master</h3>
+          <label>Master (колонки)</label>
+          <select id="audioOutSelect"><option value="">Default (системное)</option></select>
+          <label>🎧 Headphones / CUE (второе устройство)</label>
+          <select id="phonesSelect"><option value="">— выключено —</option></select>
+          <div class="devRow">
+            <button class="sbtn blue" id="refreshAudioBtn">↻ Обновить</button>
+            <button class="sbtn green" id="testOutBtn">🔊 Test</button>
+            <button class="sbtn" id="permBtn">🔓 Разрешить доступ</button>
+          </div>
+          <div class="devList" id="audioOutList">Нажмите «Разрешить доступ», потом «Обновить»</div>
+          <p class="note" id="audioInfo">AudioContext: —</p>
+        </div>
+        <div class="devCard">
+          <h3>🎤 AUDIO INPUT — MIC 1</h3>
+          <label>Устройство ввода</label>
+          <select id="audioInSelect"><option value="">Default (микрофон)</option></select>
+          <div class="devRow">
+            <button class="sbtn blue" id="refreshAudioInBtn">↻ Обновить</button>
+            <button class="sbtn green" id="micOnBtn">🎤 Включить Mic</button>
+            <button class="sbtn red" id="micOffBtn">■ Выкл</button>
+          </div>
+          <label>Уровень микрофона</label><div class="vu"><i id="vuMic"></i></div>
+          <label>Источник записи</label>
+          <select id="recSourceSelect"><option value="master">Master Mix (всё, что слышно: деки + mic)</option><option value="mic">Только Mic</option></select>
+          <div class="devList" id="audioInList">Микрофон не включён</div>
+        </div>
+        <div class="devCard">
+          <h3>🎹 MIDI INPUT — DJM-800</h3>
+          <label>MIDI-вход</label>
+          <select id="midiInSelect"><option value="all">All inputs (все)</option></select>
+          <div class="devRow">
+            <button class="sbtn blue" id="enableMidiBtn">Enable Web MIDI</button>
+            <button class="sbtn" id="refreshMidiBtn">↻ Обновить MIDI</button>
+          </div>
+          <div class="devList" id="midiInList">MIDI не включён. DJM-800: MIDI OUT (DIN) → USB-MIDI интерфейс → ноутбук, затем Enable.</div>
+        </div>
+        <div class="devCard">
+          <h3>🎹 MIDI OUTPUT</h3>
+          <label>MIDI-выход</label>
+          <select id="midiOutSelect"><option value="">None</option></select>
+          <div class="devRow">
+            <button class="sbtn green" id="testMidiBtn">▶ Test Note C4</button>
+            <button class="sbtn" id="testMidiCCBtn">▶ Test CC31</button>
+          </div>
+          <div class="devList" id="midiOutList">Нет MIDI-выхода</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-rec" hidden><p class="note">● REC пишет выбранный источник (Devices → Источник записи) в .webm.</p><div id="recordings"></div></div>
+    <div id="tab-midi" hidden>
+      <p class="note">Назначить можно любой орган управления обеих дек и микшера. Способ 1: кнопка <b>🎹 MIDI / ⌨ KEY LEARN</b> вверху → клик по контролу на экране → подвигайте или нажмите контрол на MIDI-контроллере <b>либо нажмите клавишу на клавиатуре</b>. Способ 2: кнопка <b>Learn</b> в строке таблицы ниже (так назначаются и контролы без элемента на экране: касание джога, курсор библиотеки). <b>＋</b> добавляет ещё одну привязку к тому же контролу. Esc — отмена. Режим (ручка / энкодер / кнопка) определяется автоматически и меняется в таблице.<br><b>⌨ Клавиатура:</b> клавиша назначается так же, как MIDI, и не снимает MIDI-привязку контрола. Для кнопки — одно нажатие; для ручки, фейдера, джога и переключателя после первой клавиши («больше» / «вперёд») сразу спрашивается вторая («меньше» / «назад»). Можно с Ctrl, Alt, Shift. Клавиши запоминаются по месту на клавиатуре и работают в любой раскладке; пока курсор стоит в поле ввода, клавиши не срабатывают.</p>
+      <div class="midiBar">
+        <button class="sbtn blue" id="enableMidiBtn2">Enable Web MIDI</button>
+        <input type="text" id="midiFilter" placeholder="Поиск контрола: play, tempo, fader, jog…">
+        <label><input type="checkbox" id="midiOnlyMapped"> только назначенные</label>
+        <label title="Управление с клавиатуры компьютера. Выключите, если клавиши мешают"><input type="checkbox" id="keyEnable" checked> ⌨ Клавиатура</label>
+        <label title="Ручка или фейдер контроллера начинает управлять только после того, как дойдёт до положения на экране — без скачков"><input type="checkbox" id="midiPickup"> Soft takeover</label>
+        <label title="Сколько сообщений присылает джог контроллера за один полный оборот">Джог: тиков на оборот <input type="number" id="midiJogTicks" min="16" max="8192" step="1" value="256"></label>
+      </div>
+      <div class="midiMon" id="midiMon">Последнее сообщение: —</div>
+      <div class="midiScroll"><table class="midiT"><thead><tr><th>Контрол</th><th>Тип</th><th>Привязка: MIDI / ⌨ клавиша</th><th></th></tr></thead><tbody id="midiTable"></tbody></table></div>
+      <div class="devRow" style="align-items:center"><button class="sbtn" id="midiPreset" title="Стандартные MIDI-привязки микшера DJM-800">Пресет DJM-800</button><button class="sbtn" id="keyPreset" title="Пробел / Enter — Play A / B, ← / → — кроссфейдер, R — запись">Пресет клавиатуры</button><button class="sbtn" id="exportMidi">Export JSON</button><label class="sbtn" style="margin:0">Import JSON<input type="file" id="importMidi" accept=".json,application/json" hidden></label><button class="sbtn" id="clearMidi">Очистить всё</button><span class="note" id="midiCount"></span></div>
+    </div>
+    <div id="tab-setup" hidden><table><tbody>
+      <tr><td>CDJ A Digital Out</td><td>→ DJM CH1 (DIGITAL)</td></tr><tr><td>CDJ B Digital Out</td><td>→ DJM CH2 (DIGITAL)</td></tr>
+      <tr><td>DJM Master 1 XLR</td><td>→ Audio Device 1 (PA)</td></tr><tr><td>DJM Booth + Rec Out</td><td>→ Audio Device 2 (USB-интерфейс)</td></tr>
+      <tr><td>DJM MIDI OUT (DIN)</td><td>→ USB-MIDI интерфейс → ноутбук</td></tr></tbody></table></div>
+  </section>
+  <section class="panel"><h2>ЛОГ</h2><div class="logbox" id="logBox"></div></section>
+</div>
